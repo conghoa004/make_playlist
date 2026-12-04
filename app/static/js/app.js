@@ -519,15 +519,28 @@
     });
   }
 
+  function formatBytesJS(bytes) {
+    if (!bytes || bytes <= 0) return "0 B";
+    const kb = bytes / 1024;
+    if (kb < 1024) return `${kb.toFixed(1)} KB`;
+    const mb = kb / 1024;
+    if (mb < 1024) return `${mb.toFixed(2)} MB`;
+    return `${(mb / 1024).toFixed(2)} GB`;
+  }
+
   function setupUploadZone(zoneId, inputId, mediaKind) {
     const zone = document.getElementById(zoneId);
     const input = document.getElementById(inputId);
     if (!zone || !input) return;
 
-    zone.addEventListener("click", () => input.click());
+    zone.addEventListener("click", (e) => {
+      if (e.target.closest(".btn-cancel-upload") || zone.dataset.uploading === "1") return;
+      input.click();
+    });
 
     zone.addEventListener("dragover", (e) => {
       e.preventDefault();
+      if (zone.dataset.uploading === "1") return;
       zone.classList.add("border-indigo-400", "bg-indigo-500/10");
     });
 
@@ -538,43 +551,109 @@
     zone.addEventListener("drop", (e) => {
       e.preventDefault();
       zone.classList.remove("border-indigo-400", "bg-indigo-500/10");
+      if (zone.dataset.uploading === "1") return;
       if (e.dataTransfer?.files?.length) {
-        uploadFiles(e.dataTransfer.files, mediaKind, zone);
+        uploadFiles(e.dataTransfer.files, mediaKind, zone, input);
       }
     });
 
     input.addEventListener("change", () => {
-      if (input.files?.length) {
-        uploadFiles(input.files, mediaKind, zone);
+      if (input.files?.length && zone.dataset.uploading !== "1") {
+        uploadFiles(input.files, mediaKind, zone, input);
       }
     });
   }
 
-  async function uploadFiles(fileList, mediaKind, zoneEl) {
+  function uploadFiles(fileList, mediaKind, zoneEl, inputEl) {
     const formData = new FormData();
-    Array.from(fileList).forEach((file) => formData.append("files", file));
+    let totalSelectedBytes = 0;
+    Array.from(fileList).forEach((file) => {
+      formData.append("files", file);
+      totalSelectedBytes += file.size || 0;
+    });
 
     const label = zoneEl.querySelector(".upload-status-text");
-    const origText = label ? label.textContent : "";
-    if (label) label.textContent = `Đang tải lên ${fileList.length} tệp...`;
+    const panel = zoneEl.querySelector(".upload-progress-panel");
+    const phaseEl = zoneEl.querySelector(".upload-phase");
+    const pctEl = zoneEl.querySelector(".upload-pct");
+    const barEl = zoneEl.querySelector(".upload-bar");
+    const bytesEl = zoneEl.querySelector(".upload-bytes");
+    const speedEl = zoneEl.querySelector(".upload-speed");
+    const cancelBtn = zoneEl.querySelector(".btn-cancel-upload");
 
-    try {
-      const res = await fetch(`/api/media/upload/${mediaKind}`, {
-        method: "POST",
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        window.showToast(data.detail || "Tải lên thất bại.", "error");
-        if (label) label.textContent = origText;
-        return;
-      }
-      window.showToast(data.message || "Tải lên thành công!", "success");
-      setTimeout(() => window.location.reload(), 600);
-    } catch {
-      window.showToast("Lỗi mạng khi tải tệp lên.", "error");
+    const origText = label ? label.textContent : "";
+    zoneEl.dataset.uploading = "1";
+    if (label) label.textContent = `Đang tải lên ${fileList.length} tệp (${formatBytesJS(totalSelectedBytes)})...`;
+    if (panel) panel.classList.remove("hidden");
+    if (phaseEl) phaseEl.textContent = "Đang tải lên...";
+    if (pctEl) pctEl.textContent = "0%";
+    if (barEl) barEl.style.width = "0%";
+    if (bytesEl) bytesEl.textContent = `0 B / ${formatBytesJS(totalSelectedBytes)}`;
+    if (speedEl) speedEl.textContent = "-- MB/s";
+
+    const xhr = new XMLHttpRequest();
+    const startTime = performance.now();
+
+    function resetUploadState() {
+      delete zoneEl.dataset.uploading;
       if (label) label.textContent = origText;
+      if (panel) panel.classList.add("hidden");
+      if (inputEl) inputEl.value = "";
     }
+
+    if (cancelBtn) {
+      cancelBtn.onclick = (e) => {
+        e.stopPropagation();
+        xhr.abort();
+      };
+    }
+
+    xhr.upload.addEventListener("progress", (e) => {
+      if (!e.lengthComputable) return;
+      const pct = Math.min(100, (e.loaded / e.total) * 100);
+      const elapsedSec = Math.max(0.05, (performance.now() - startTime) / 1000);
+      const mbps = e.loaded / (1024 * 1024) / elapsedSec;
+
+      if (pctEl) pctEl.textContent = `${pct.toFixed(1)}%`;
+      if (barEl) barEl.style.width = `${pct.toFixed(1)}%`;
+      if (bytesEl) bytesEl.textContent = `${formatBytesJS(e.loaded)} / ${formatBytesJS(e.total)}`;
+      if (speedEl) speedEl.textContent = `${mbps.toFixed(1)} MB/s`;
+      if (pct >= 100 && phaseEl) {
+        phaseEl.textContent = "Đang lưu tệp lên server...";
+      }
+    });
+
+    xhr.addEventListener("load", () => {
+      let data = {};
+      try {
+        data = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        data = {};
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (pctEl) pctEl.textContent = "100%";
+        if (barEl) barEl.style.width = "100%";
+        if (phaseEl) phaseEl.textContent = "Hoàn tất!";
+        window.showToast(data.message || "Tải lên thành công!", "success");
+        setTimeout(() => window.location.reload(), 500);
+      } else {
+        window.showToast(data.detail || "Tải lên thất bại.", "error");
+        resetUploadState();
+      }
+    });
+
+    xhr.addEventListener("error", () => {
+      window.showToast("Lỗi mạng khi tải tệp lên.", "error");
+      resetUploadState();
+    });
+
+    xhr.addEventListener("abort", () => {
+      window.showToast("Đã hủy tải tệp lên.", "warning");
+      resetUploadState();
+    });
+
+    xhr.open("POST", `/api/media/upload/${mediaKind}`);
+    xhr.send(formData);
   }
 
   // --- Outputs Page Logic ---

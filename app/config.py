@@ -13,7 +13,7 @@ STATIC_DIR = APP_DIR / "static"
 MUSIC_DIR = BASE_DIR / "music"
 VIDEO_DIR = BASE_DIR / "video"
 IMAGE_DIR = BASE_DIR / "image"
-OUTPUT_DIR = BASE_DIR / "outputs"
+OUTPUT_DIR = BASE_DIR / "output"
 
 AUDIO_EXTS = {".wav", ".mp3", ".flac", ".aac", ".ogg", ".m4a"}
 VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".webm", ".avi"}

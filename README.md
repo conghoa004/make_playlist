@@ -49,7 +49,7 @@ MAKE_PLAYLIST/
 ├── music/                                    # Thư mục chứa file nhạc đầu vào
 ├── video/                                    # Thư mục chứa video loop nền
 ├── image/                                    # Thư mục chứa ảnh tĩnh nền
-├── outputs/                                  # Thư mục lưu video & chapters xuất từ Web UI
+├── output/                                   # Thư mục lưu video & chapters xuất từ Web UI
 ├── create_playlist_local.py                  # Script CLI chạy offline
 ├── kaggle-video-playlist-generator.ipynb     # Notebook chạy trên Kaggle Cloud
 ├── requirements.txt                          # Thư viện Python cho Web Studio & FFmpeg
@@ -87,7 +87,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 Sau đó mở trình duyệt tại: **http://127.0.0.1:8000**
 
 ### 4. Quy trình thao tác trên Web
-1. Vào mục **Thư viện Media** (`/media`) để kéo-thả upload nhạc vào `music/`, video loop vào `video/` hoặc ảnh tĩnh vào `image/` (hoặc chép trực tiếp vào các thư mục này).
+1. Vào mục **Thư viện Media** (`/media`) để kéo-thả upload nhạc vào `/music`, video loop vào `/video` hoặc ảnh tĩnh vào `/image` (có thanh hiển thị phần trăm, dung lượng & tốc độ upload trực tiếp), hoặc chép file trực tiếp vào các thư mục này.
 2. Quay lại **Studio Dashboard** (`/`):
    - Chọn hình nền là **Video Loop** hoặc **Ảnh Tĩnh** và xem trước.
    - Tick chọn các bài hát muốn ghép, chỉnh thứ tự bằng `↑ / ↓` nếu cần.
@@ -113,7 +113,7 @@ Sau đó mở trình duyệt tại: **http://127.0.0.1:8000**
 | **Render API** | `POST /api/render/cancel` | Hủy tiến trình render đang chạy |
 | **Render API** | `GET /api/render/status` | Lấy trạng thái job render hiện tại |
 | **Render API** | `GET /api/render/events` | Stream Server-Sent Events (SSE) tiến trình render |
-| **Render API** | `GET /api/render/outputs` | Liệt kê các tệp đã xuất trong `outputs/` |
+| **Render API** | `GET /api/render/outputs` | Liệt kê các tệp đã xuất trong `/output` |
 | **Render API** | `GET /api/render/outputs/download` | Tải tệp kết quả |
 | **Render API** | `GET /api/render/outputs/stream` | Xem trực tiếp video MP4 đầu ra |
 | **Render API** | `GET /api/render/outputs/text` | Đọc nội dung tệp Chapters `.txt` |

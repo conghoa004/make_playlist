@@ -409,7 +409,7 @@ class RenderService:
         return self.get_current_job()
 
     def list_outputs(self) -> List[OutputFileItem]:
-        """List generated MP4 videos and chapter text files from outputs/ (and root legacy outputs)."""
+        """List generated MP4 videos and chapter text files from output/ (and root legacy outputs)."""
         ensure_directories()
         ffmpeg_bin = detect_ffmpeg_binary()
         items: List[OutputFileItem] = []

@@ -73,7 +73,7 @@ class RenderJob(BaseModel):
 
 
 class OutputFileItem(BaseModel):
-    """Represents a rendered output file in the outputs directory or workspace root."""
+    """Represents a rendered output file in the output directory or workspace root."""
 
     filename: str
     relative_path: str

@@ -7,7 +7,7 @@
     <div>
       <h1 class="text-2xl font-bold tracking-tight text-white">Thư viện Media (Nhạc, Video Loop &amp; Ảnh Tĩnh)</h1>
       <p class="mt-1 text-sm text-slate-400">
-        Tải lên trực tiếp qua trình duyệt hoặc chép file vào <code class="text-slate-300">music/</code>, <code class="text-slate-300">video/</code> và <code class="text-slate-300">image/</code>.
+        Tải lên trực tiếp qua trình duyệt hoặc chép file vào <code class="text-slate-300">/music</code>, <code class="text-slate-300">/video</code> và <code class="text-slate-300">/image</code>.
       </p>
     </div>
     <a href="/" class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition">
@@ -28,7 +28,24 @@
       </div>
       <p class="text-sm font-semibold text-white">Tải lên Danh sách Nhạc</p>
       <p class="upload-status-text mt-1 text-xs text-slate-400">Kéo thả hoặc bấm để chọn nhiều tệp ({{ audio_exts }})</p>
-      <p class="mt-2 font-mono text-[11px] text-slate-500 truncate">{{ music_dir }}</p>
+      <p class="mt-2 font-mono text-[11px] text-slate-500 truncate" title="{{ music_dir }}">Lưu tại: /music</p>
+
+      <div class="upload-progress-panel hidden mt-4 rounded-xl border border-slate-800 bg-slate-950/90 p-3 text-left">
+        <div class="mb-1.5 flex items-center justify-between text-[11px]">
+          <span class="upload-phase font-medium text-indigo-300">Đang tải lên...</span>
+          <span class="upload-pct font-mono font-bold text-white">0%</span>
+        </div>
+        <div class="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+          <div class="upload-bar h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-150" style="width: 0%"></div>
+        </div>
+        <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+          <span class="upload-bytes font-mono">0 B / 0 B</span>
+          <div class="flex items-center gap-2">
+            <span class="upload-speed font-mono text-emerald-400">0 MB/s</span>
+            <button type="button" class="btn-cancel-upload rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] text-rose-300 hover:bg-rose-500/25">Hủy</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Video Upload -->
@@ -42,7 +59,24 @@
       </div>
       <p class="text-sm font-semibold text-white">Tải lên Video Loop Nền</p>
       <p class="upload-status-text mt-1 text-xs text-slate-400">Kéo thả hoặc bấm để chọn tệp ({{ video_exts }})</p>
-      <p class="mt-2 font-mono text-[11px] text-slate-500 truncate">{{ video_dir }}</p>
+      <p class="mt-2 font-mono text-[11px] text-slate-500 truncate" title="{{ video_dir }}">Lưu tại: /video</p>
+
+      <div class="upload-progress-panel hidden mt-4 rounded-xl border border-slate-800 bg-slate-950/90 p-3 text-left">
+        <div class="mb-1.5 flex items-center justify-between text-[11px]">
+          <span class="upload-phase font-medium text-violet-300">Đang tải lên...</span>
+          <span class="upload-pct font-mono font-bold text-white">0%</span>
+        </div>
+        <div class="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+          <div class="upload-bar h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500 transition-all duration-150" style="width: 0%"></div>
+        </div>
+        <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+          <span class="upload-bytes font-mono">0 B / 0 B</span>
+          <div class="flex items-center gap-2">
+            <span class="upload-speed font-mono text-emerald-400">0 MB/s</span>
+            <button type="button" class="btn-cancel-upload rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] text-rose-300 hover:bg-rose-500/25">Hủy</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Static Image Upload -->
@@ -56,7 +90,24 @@
       </div>
       <p class="text-sm font-semibold text-white">Tải lên Ảnh Tĩnh Nền</p>
       <p class="upload-status-text mt-1 text-xs text-slate-400">Kéo thả hoặc bấm để chọn tệp ({{ image_exts }})</p>
-      <p class="mt-2 font-mono text-[11px] text-slate-500 truncate">{{ image_dir }}</p>
+      <p class="mt-2 font-mono text-[11px] text-slate-500 truncate" title="{{ image_dir }}">Lưu tại: /image</p>
+
+      <div class="upload-progress-panel hidden mt-4 rounded-xl border border-slate-800 bg-slate-950/90 p-3 text-left">
+        <div class="mb-1.5 flex items-center justify-between text-[11px]">
+          <span class="upload-phase font-medium text-emerald-300">Đang tải lên...</span>
+          <span class="upload-pct font-mono font-bold text-white">0%</span>
+        </div>
+        <div class="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+          <div class="upload-bar h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-150" style="width: 0%"></div>
+        </div>
+        <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+          <span class="upload-bytes font-mono">0 B / 0 B</span>
+          <div class="flex items-center gap-2">
+            <span class="upload-speed font-mono text-emerald-400">0 MB/s</span>
+            <button type="button" class="btn-cancel-upload rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] text-rose-300 hover:bg-rose-500/25">Hủy</button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

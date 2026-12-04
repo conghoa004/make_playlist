@@ -384,8 +384,13 @@ class MediaService:
                     f"Hỗ trợ: {', '.join(sorted(allowed_exts))}"
                 )
             dest = target_dir / safe_name
-            content = await upload.read()
-            dest.write_bytes(content)
+            with open(dest, "wb") as out_fp:
+                while True:
+                    chunk = await upload.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    out_fp.write(chunk)
+            await upload.close()
             saved_names.append(safe_name)
 
         return saved_names
