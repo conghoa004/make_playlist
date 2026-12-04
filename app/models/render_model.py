@@ -6,6 +6,13 @@ from typing import List, Optional
 from pydantic import BaseModel, Field
 
 
+class BackgroundType(str, Enum):
+    """Visual background source type."""
+
+    VIDEO = "video"
+    IMAGE = "image"
+
+
 class VideoMode(str, Enum):
     """Video processing strategy."""
 
@@ -26,7 +33,9 @@ class RenderStatus(str, Enum):
 class RenderConfig(BaseModel):
     """User configuration payload to start a playlist video render."""
 
-    video_id: str = Field(..., description="Selected video asset relative ID")
+    background_type: BackgroundType = BackgroundType.VIDEO
+    video_id: Optional[str] = Field(default=None, description="Selected video asset relative ID")
+    image_id: Optional[str] = Field(default=None, description="Selected static image asset relative ID")
     track_ids: List[str] = Field(default_factory=list, description="Ordered list of selected audio track IDs")
     video_mode: VideoMode = VideoMode.COPY
     audio_bitrate: str = Field(default="320k", pattern=r"^(128k|192k|256k|320k)$")
@@ -49,6 +58,8 @@ class RenderJob(BaseModel):
     elapsed_display: str = "0s"
     loop_count: int = 0
     track_count: int = 0
+    background_type: BackgroundType = BackgroundType.VIDEO
+    background_filename: str = ""
     video_filename: str = ""
     output_filename: str = ""
     chapters_filename: str = "youtube_timestamps.txt"

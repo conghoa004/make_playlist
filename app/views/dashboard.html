@@ -1,13 +1,14 @@
 {% extends "layouts/base.html" %}
 
 {% block content %}
-<div id="dashboard-root" data-initial-status="{{ job.status.value }}">
+{% set default_bg = 'image' if (not library.video_assets and library.image_assets) else 'video' %}
+<div id="dashboard-root" data-initial-status="{{ job.status.value }}" data-default-bg="{{ default_bg }}">
   <!-- Header -->
   <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
     <div>
       <h1 class="text-2xl font-bold tracking-tight text-white">Studio Ghép Video Playlist</h1>
       <p class="mt-1 text-sm text-slate-400">
-        Tự động lặp video loop khớp chính xác 100% tổng thời lượng nhạc &amp; tạo YouTube Chapters chuẩn thuật toán.
+        Ghép nhạc với video loop hoặc ảnh tĩnh khớp chính xác 100% tổng thời lượng &amp; tạo YouTube Chapters chuẩn thuật toán.
       </p>
     </div>
     <div class="flex items-center gap-2.5">
@@ -16,7 +17,7 @@
         <svg class="h-4 w-4 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
         </svg>
-        Thêm Nhạc / Video
+        Thêm Nhạc / Video / Ảnh
       </a>
       <a href="/outputs"
          class="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition">
@@ -40,10 +41,20 @@
     </div>
 
     <div class="rounded-2xl border border-slate-800/90 bg-slate-900/70 p-4 backdrop-blur">
-      <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Số vòng lặp Video</p>
-      <p id="kpi-loop-count" class="mt-2 text-2xl font-bold text-violet-300">{{ library.summary.loop_count }} lần</p>
-      <p class="mt-1 text-xs text-slate-500">
-        {% if library.summary.selected_video %}
+      <p id="kpi-bg-label" class="text-xs font-medium uppercase tracking-wider text-slate-400">
+        {% if default_bg == 'image' %}Hình nền Ảnh Tĩnh{% else %}Số vòng lặp Video{% endif %}
+      </p>
+      <p id="kpi-loop-count" class="mt-2 text-2xl font-bold text-violet-300">
+        {% if default_bg == 'image' %}Ảnh Tĩnh{% else %}{{ library.summary.loop_count }} lần{% endif %}
+      </p>
+      <p id="kpi-bg-sub" class="mt-1 text-xs text-slate-500">
+        {% if default_bg == 'image' %}
+          {% if library.summary.selected_image %}
+            {{ library.summary.selected_image.resolution or 'Still Image' }} · H.264 Still
+          {% else %}
+            Chưa có ảnh tĩnh
+          {% endif %}
+        {% elif library.summary.selected_video %}
           Video gốc: {{ library.summary.selected_video.duration_seconds }}s / vòng
         {% else %}
           Chưa có video loop
@@ -60,7 +71,9 @@
         {% elif job.status.value == 'cancelled' %}Đã hủy
         {% else %}Sẵn sàng{% endif %}
       </p>
-      <p class="mt-1 text-xs text-slate-500">Stream Copy không nén · AAC 320k</p>
+      <p id="kpi-render-sub" class="mt-1 text-xs text-slate-500">
+        {% if default_bg == 'image' %}H.264 Still Image · AAC 320k{% else %}Stream Copy không nén · AAC 320k{% endif %}
+      </p>
     </div>
   </div>
 
@@ -68,60 +81,121 @@
   <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
     <!-- Left Column: Video Loop + Tracklist -->
     <div class="space-y-6 xl:col-span-7">
-      <!-- Video Loop Selector & Preview -->
+      <!-- Background Source Selector (Video Loop or Static Image) -->
       <section class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-        <div class="mb-4 flex items-center justify-between">
+        <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 class="text-base font-semibold text-white">1. Video Loop Nền</h2>
-            <p class="text-xs text-slate-400">Chọn video ngắn từ thư mục <code class="text-slate-300">video/</code> để lặp xuyên suốt playlist.</p>
+            <h2 class="text-base font-semibold text-white">1. Hình nền Playlist</h2>
+            <p class="text-xs text-slate-400">Chọn dùng <strong class="text-slate-200">Video Loop</strong> hoặc <strong class="text-slate-200">Ảnh Tĩnh</strong> làm nền.</p>
           </div>
-          <a href="/media" class="text-xs font-medium text-indigo-400 hover:text-indigo-300">Quản lý video →</a>
+          <div class="flex items-center gap-2">
+            <div class="inline-flex rounded-xl border border-slate-700 bg-slate-950 p-1">
+              <button type="button" id="tab-bg-video" data-bg-tab="video"
+                      class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {% if default_bg == 'video' %}bg-indigo-600 text-white shadow{% else %}text-slate-400 hover:text-white{% endif %}">
+                Video Loop ({{ library.video_assets|length }})
+              </button>
+              <button type="button" id="tab-bg-image" data-bg-tab="image"
+                      class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {% if default_bg == 'image' %}bg-indigo-600 text-white shadow{% else %}text-slate-400 hover:text-white{% endif %}">
+                Ảnh Tĩnh ({{ library.image_assets|length }})
+              </button>
+            </div>
+            <a href="/media" class="text-xs font-medium text-indigo-400 hover:text-indigo-300 whitespace-nowrap">Quản lý →</a>
+          </div>
         </div>
 
-        {% if library.video_assets %}
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-12 items-center">
-          <div class="md:col-span-5 overflow-hidden rounded-xl border border-slate-800 bg-black aspect-video">
-            <video id="video-preview-player"
-                   src="{{ library.summary.selected_video.preview_url }}"
-                   class="h-full w-full object-cover"
-                   controls loop muted playsinline></video>
-          </div>
-          <div class="md:col-span-7 space-y-3">
-            <div>
-              <label for="video-select" class="mb-1.5 block text-xs font-medium text-slate-300">Chọn tệp video loop</label>
-              <select id="video-select"
-                      class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none">
-                {% for vid in library.video_assets %}
-                <option value="{{ vid.id }}"
-                        data-preview-url="{{ vid.preview_url }}"
-                        data-duration="{{ vid.duration_seconds }}s"
-                        data-resolution="{{ vid.resolution or 'N/A' }}"
-                        data-fps="{{ vid.fps or 'N/A' }}"
-                        data-size="{{ vid.size_display }}"
-                        {% if library.summary.selected_video and vid.id == library.summary.selected_video.id %}selected{% endif %}>
-                  {{ vid.filename }} ({{ vid.duration_seconds }}s · {{ vid.size_display }})
-                </option>
-                {% endfor %}
-              </select>
+        <!-- Video Loop Panel -->
+        <div id="bg-panel-video" class="{% if default_bg != 'video' %}hidden{% endif %}">
+          {% if library.video_assets %}
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-12 items-center">
+            <div class="md:col-span-5 overflow-hidden rounded-xl border border-slate-800 bg-black aspect-video">
+              <video id="video-preview-player"
+                     src="{{ library.summary.selected_video.preview_url }}"
+                     class="h-full w-full object-cover"
+                     controls loop muted playsinline></video>
             </div>
-            <div class="rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2.5 text-xs text-slate-300">
-              <span class="text-slate-500">Thông số:</span>
-              <span id="video-meta-info" class="ml-1 font-mono">
-                {% if library.summary.selected_video %}
-                  {{ library.summary.selected_video.resolution or 'N/A' }} • {{ library.summary.selected_video.fps or 'N/A' }} • {{ library.summary.selected_video.duration_seconds }}s • {{ library.summary.selected_video.size_display }}
-                {% endif %}
-              </span>
+            <div class="md:col-span-7 space-y-3">
+              <div>
+                <label for="video-select" class="mb-1.5 block text-xs font-medium text-slate-300">Chọn tệp video loop (<code class="text-slate-400">video/</code>)</label>
+                <select id="video-select"
+                        class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none">
+                  {% for vid in library.video_assets %}
+                  <option value="{{ vid.id }}"
+                          data-preview-url="{{ vid.preview_url }}"
+                          data-duration="{{ vid.duration_seconds }}s"
+                          data-resolution="{{ vid.resolution or 'N/A' }}"
+                          data-fps="{{ vid.fps or 'N/A' }}"
+                          data-size="{{ vid.size_display }}"
+                          {% if library.summary.selected_video and vid.id == library.summary.selected_video.id %}selected{% endif %}>
+                    {{ vid.filename }} ({{ vid.duration_seconds }}s · {{ vid.size_display }})
+                  </option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2.5 text-xs text-slate-300">
+                <span class="text-slate-500">Thông số:</span>
+                <span id="video-meta-info" class="ml-1 font-mono">
+                  {% if library.summary.selected_video %}
+                    {{ library.summary.selected_video.resolution or 'N/A' }} • {{ library.summary.selected_video.fps or 'N/A' }} • {{ library.summary.selected_video.duration_seconds }}s • {{ library.summary.selected_video.size_display }}
+                  {% endif %}
+                </span>
+              </div>
             </div>
           </div>
+          {% else %}
+          <div class="rounded-xl border border-dashed border-slate-700 bg-slate-950/50 p-6 text-center">
+            <p class="text-sm text-slate-300">Chưa có video nào trong thư mục <code class="text-indigo-300">video/</code>.</p>
+            <a href="/media" class="mt-3 inline-flex items-center rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition">
+              Tải lên Video Loop
+            </a>
+          </div>
+          {% endif %}
         </div>
-        {% else %}
-        <div class="rounded-xl border border-dashed border-slate-700 bg-slate-950/50 p-6 text-center">
-          <p class="text-sm text-slate-300">Chưa có video nào trong thư mục <code class="text-indigo-300">video/</code>.</p>
-          <a href="/media" class="mt-3 inline-flex items-center rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition">
-            Tải lên Video Loop
-          </a>
+
+        <!-- Static Image Panel -->
+        <div id="bg-panel-image" class="{% if default_bg != 'image' %}hidden{% endif %}">
+          {% if library.image_assets %}
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-12 items-center">
+            <div class="md:col-span-5 overflow-hidden rounded-xl border border-slate-800 bg-black aspect-video flex items-center justify-center">
+              <img id="image-preview-player"
+                   src="{{ library.summary.selected_image.preview_url }}"
+                   alt="{{ library.summary.selected_image.filename }}"
+                   class="h-full w-full object-contain" />
+            </div>
+            <div class="md:col-span-7 space-y-3">
+              <div>
+                <label for="image-select" class="mb-1.5 block text-xs font-medium text-slate-300">Chọn ảnh tĩnh làm nền (<code class="text-slate-400">image/</code>)</label>
+                <select id="image-select"
+                        class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none">
+                  {% for img in library.image_assets %}
+                  <option value="{{ img.id }}"
+                          data-preview-url="{{ img.preview_url }}"
+                          data-resolution="{{ img.resolution or 'N/A' }}"
+                          data-size="{{ img.size_display }}"
+                          {% if library.summary.selected_image and img.id == library.summary.selected_image.id %}selected{% endif %}>
+                    {{ img.filename }} ({{ img.resolution or 'Ảnh tĩnh' }} · {{ img.size_display }})
+                  </option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2.5 text-xs text-slate-300">
+                <span class="text-slate-500">Thông số:</span>
+                <span id="image-meta-info" class="ml-1 font-mono">
+                  {% if library.summary.selected_image %}
+                    {{ library.summary.selected_image.resolution or 'N/A' }} • {{ library.summary.selected_image.size_display }} • H.264 Still Image
+                  {% endif %}
+                </span>
+              </div>
+            </div>
+          </div>
+          {% else %}
+          <div class="rounded-xl border border-dashed border-slate-700 bg-slate-950/50 p-6 text-center">
+            <p class="text-sm text-slate-300">Chưa có ảnh tĩnh nào trong thư mục <code class="text-emerald-300">image/</code>.</p>
+            <a href="/media" class="mt-3 inline-flex items-center rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition">
+              Tải lên Ảnh Tĩnh
+            </a>
+          </div>
+          {% endif %}
         </div>
-        {% endif %}
       </section>
 
       <!-- Tracklist & Natural Sort Ordering -->
@@ -206,8 +280,8 @@
         <p class="mt-0.5 mb-4 text-xs text-slate-400">Chọn chế độ xử lý FFmpeg và chuẩn âm thanh đầu ra.</p>
 
         <div class="space-y-4">
-          <!-- Video Mode -->
-          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <!-- Video Mode (shown for Video Loop) -->
+          <div id="video-mode-group" class="{% if default_bg == 'image' %}hidden{% endif %} grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <label class="relative flex cursor-pointer rounded-xl border border-slate-700 bg-slate-950/70 p-3 hover:border-indigo-500/60 transition">
               <input type="radio" name="video_mode" value="copy" checked class="mt-0.5 h-4 w-4 text-indigo-500" />
               <div class="ml-2.5">
@@ -222,6 +296,12 @@
                 <span class="mt-0.5 block text-[11px] text-slate-400">Nén file nhẹ hơn (CRF 22)</span>
               </div>
             </label>
+          </div>
+
+          <!-- Still Image Encoding Info (shown for Static Image) -->
+          <div id="image-mode-notice" class="{% if default_bg != 'image' %}hidden{% endif %} rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+            <span class="font-semibold text-emerald-300">Chế độ Ảnh Tĩnh:</span>
+            Tự động mã hóa <code class="font-mono">H.264 (-tune stillimage)</code> tốc độ cao với dung lượng file cực nhẹ.
           </div>
 
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">

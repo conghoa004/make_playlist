@@ -14,6 +14,7 @@ from app.config import (
     BASE_DIR,
     DEFAULT_CHAPTERS_FILENAME,
     DEFAULT_OUTPUT_FILENAME,
+    IMAGE_DIR,
     MUSIC_DIR,
     OUTPUT_DIR,
     VIDEO_DIR,
@@ -21,6 +22,7 @@ from app.config import (
     ensure_directories,
 )
 from app.models.render_model import (
+    BackgroundType,
     OutputFileItem,
     RenderConfig,
     RenderJob,
@@ -72,14 +74,6 @@ class RenderService:
                 raise RuntimeError("Đang có một tiến trình xuất video khác đang chạy. Vui lòng chờ hoặc hủy trước.")
 
         all_tracks = media_service.scan_audio_tracks(ffmpeg_bin)
-        all_videos = media_service.scan_video_assets(ffmpeg_bin)
-
-        selected_video = next((v for v in all_videos if v.id == config.video_id), None)
-        if not selected_video:
-            raise ValueError(f"Không tìm thấy video loop '{config.video_id}'.")
-        if selected_video.duration_seconds <= 0:
-            raise ValueError(f"Không thể đọc thời lượng của video '{selected_video.filename}'.")
-
         track_map = {t.id: t for t in all_tracks}
         if config.track_ids:
             ordered_tracks = [track_map[tid] for tid in config.track_ids if tid in track_map]
@@ -89,7 +83,46 @@ class RenderService:
         if not ordered_tracks:
             raise ValueError("Danh sách bài hát đang trống. Hãy chọn ít nhất 1 bài hát.")
 
-        summary = media_service.build_playlist_summary(ordered_tracks, selected_video)
+        selected_video = None
+        selected_image = None
+        bg_asset_id = ""
+        bg_filename = ""
+
+        if config.background_type == BackgroundType.IMAGE:
+            if not config.image_id:
+                raise ValueError("Vui lòng chọn một ảnh tĩnh làm hình nền.")
+            all_images = media_service.scan_image_assets(ffmpeg_bin)
+            selected_image = next((img for img in all_images if img.id == config.image_id), None)
+            if not selected_image:
+                raise ValueError(f"Không tìm thấy ảnh tĩnh '{config.image_id}'.")
+            bg_asset_id = selected_image.id
+            bg_filename = selected_image.filename
+            summary = media_service.build_playlist_summary(
+                ordered_tracks,
+                selected_image=selected_image,
+                background_type="image",
+            )
+            init_note = f"ảnh tĩnh '{bg_filename}'"
+            effective_video_mode = VideoMode.REENCODE
+        else:
+            if not config.video_id:
+                raise ValueError("Vui lòng chọn một video loop làm hình nền.")
+            all_videos = media_service.scan_video_assets(ffmpeg_bin)
+            selected_video = next((v for v in all_videos if v.id == config.video_id), None)
+            if not selected_video:
+                raise ValueError(f"Không tìm thấy video loop '{config.video_id}'.")
+            if selected_video.duration_seconds <= 0:
+                raise ValueError(f"Không thể đọc thời lượng của video '{selected_video.filename}'.")
+            bg_asset_id = selected_video.id
+            bg_filename = selected_video.filename
+            summary = media_service.build_playlist_summary(
+                ordered_tracks,
+                selected_video=selected_video,
+                background_type="video",
+            )
+            init_note = f"loop {summary.loop_count} lần video '{bg_filename}'"
+            effective_video_mode = config.video_mode
+
         if summary.total_duration_seconds <= 0:
             raise ValueError("Tổng thời lượng các bài hát bằng 0.")
 
@@ -117,15 +150,17 @@ class RenderService:
             elapsed_display="0s",
             loop_count=summary.loop_count,
             track_count=len(ordered_tracks),
-            video_filename=selected_video.filename,
+            background_type=config.background_type,
+            background_filename=bg_filename,
+            video_filename=bg_filename,
             output_filename=clean_output_name,
             chapters_filename=chapters_name,
-            video_mode=config.video_mode,
+            video_mode=effective_video_mode,
             audio_bitrate=config.audio_bitrate,
             started_at=datetime.now(),
             logs=[
                 f"[{datetime.now().strftime('%H:%M:%S')}] Khởi tạo job #{job_id}: "
-                f"{len(ordered_tracks)} bài hát ({summary.total_duration_hms}), loop {summary.loop_count} lần."
+                f"{len(ordered_tracks)} bài hát ({summary.total_duration_hms}), {init_note}."
             ],
         )
 
@@ -136,7 +171,7 @@ class RenderService:
 
         worker = threading.Thread(
             target=self._run_ffmpeg_worker,
-            args=(ffmpeg_bin, selected_video.id, [t.id for t in ordered_tracks], summary.chapters_text, config, clean_output_name, chapters_name),
+            args=(ffmpeg_bin, config.background_type, bg_asset_id, [t.id for t in ordered_tracks], summary.chapters_text, config, clean_output_name, chapters_name),
             daemon=True,
         )
         worker.start()
@@ -146,7 +181,8 @@ class RenderService:
     def _run_ffmpeg_worker(
         self,
         ffmpeg_bin: str,
-        video_id: str,
+        background_type: BackgroundType,
+        bg_asset_id: str,
         track_ids: List[str],
         chapters_text: str,
         config: RenderConfig,
@@ -161,33 +197,46 @@ class RenderService:
             chapters_path.write_text(chapters_text + "\n", encoding="utf-8")
             self._append_log(f"Đã xuất file YouTube Chapters: {chapters_filename}")
 
-            video_path = safe_resolve_under(VIDEO_DIR, video_id)
             with open(concat_list_file, "w", encoding="utf-8") as f:
                 for tid in track_ids:
                     track_path = safe_resolve_under(MUSIC_DIR, tid)
                     escaped = str(track_path.resolve()).replace("'", "'\\''")
                     f.write(f"file '{escaped}'\n")
 
-            if config.video_mode == VideoMode.COPY:
-                v_codec = ["-c:v", "copy"]
-                mode_label = "Stream Copy (Lossless 100%)"
-            else:
+            total_dur = self._current_job.total_seconds
+            loop_count = self._current_job.loop_count
+
+            if background_type == BackgroundType.IMAGE:
+                image_path = safe_resolve_under(IMAGE_DIR, bg_asset_id)
+                input_args = ["-loop", "1", "-framerate", "1", "-i", str(image_path.resolve())]
                 v_codec = [
+                    "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
                     "-c:v", "libx264",
+                    "-tune", "stillimage",
                     "-preset", "veryfast",
                     "-crf", "22",
                     "-pix_fmt", "yuv420p",
                 ]
-                mode_label = "H.264 Re-encode (CRF 22)"
-
-            total_dur = self._current_job.total_seconds
-            loop_count = self._current_job.loop_count
+                mode_label = "Static Image (H.264 Still Image)"
+            else:
+                video_path = safe_resolve_under(VIDEO_DIR, bg_asset_id)
+                input_args = ["-stream_loop", str(loop_count), "-i", str(video_path.resolve())]
+                if config.video_mode == VideoMode.COPY:
+                    v_codec = ["-c:v", "copy"]
+                    mode_label = "Stream Copy (Lossless 100%)"
+                else:
+                    v_codec = [
+                        "-c:v", "libx264",
+                        "-preset", "veryfast",
+                        "-crf", "22",
+                        "-pix_fmt", "yuv420p",
+                    ]
+                    mode_label = "H.264 Re-encode (CRF 22)"
 
             cmd = [
                 ffmpeg_bin,
                 "-y",
-                "-stream_loop", str(loop_count),
-                "-i", str(video_path.resolve()),
+                *input_args,
                 "-f", "concat",
                 "-safe", "0",
                 "-i", str(concat_list_file.resolve()),

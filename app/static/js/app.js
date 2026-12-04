@@ -61,14 +61,30 @@
     const videoSelect = document.getElementById("video-select");
     const videoPreview = document.getElementById("video-preview-player");
     const videoMeta = document.getElementById("video-meta-info");
+    const imageSelect = document.getElementById("image-select");
+    const imagePreview = document.getElementById("image-preview-player");
+    const imageMeta = document.getElementById("image-meta-info");
+
+    const tabBgVideo = document.getElementById("tab-bg-video");
+    const tabBgImage = document.getElementById("tab-bg-image");
+    const panelBgVideo = document.getElementById("bg-panel-video");
+    const panelBgImage = document.getElementById("bg-panel-image");
+    const videoModeGroup = document.getElementById("video-mode-group");
+    const imageModeNotice = document.getElementById("image-mode-notice");
+
     const trackListBody = document.getElementById("track-list-body");
     const chaptersTextarea = document.getElementById("chapters-preview-text");
 
     const kpiTracks = document.getElementById("kpi-track-count");
     const kpiDuration = document.getElementById("kpi-total-duration");
     const kpiHours = document.getElementById("kpi-total-hours");
+    const kpiBgLabel = document.getElementById("kpi-bg-label");
     const kpiLoops = document.getElementById("kpi-loop-count");
+    const kpiBgSub = document.getElementById("kpi-bg-sub");
     const kpiStatus = document.getElementById("kpi-render-status");
+    const kpiRenderSub = document.getElementById("kpi-render-sub");
+
+    let currentBgType = dashboardRoot.dataset.defaultBg === "image" ? "image" : "video";
 
     const btnStartRender = document.getElementById("btn-start-render");
     const btnCancelRender = document.getElementById("btn-cancel-render");
@@ -104,13 +120,19 @@
 
     async function refreshSummary() {
       const videoId = videoSelect ? videoSelect.value : null;
+      const imageId = imageSelect ? imageSelect.value : null;
       const trackIds = getSelectedTrackIds();
 
       try {
         const res = await fetch("/api/media/chapters/preview", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ video_id: videoId || null, track_ids: trackIds }),
+          body: JSON.stringify({
+            background_type: currentBgType,
+            video_id: videoId || null,
+            image_id: imageId || null,
+            track_ids: trackIds,
+          }),
         });
         if (!res.ok) return;
         const summary = await res.json();
@@ -118,13 +140,72 @@
         if (kpiTracks) kpiTracks.textContent = summary.track_count;
         if (kpiDuration) kpiDuration.textContent = summary.total_duration_hms;
         if (kpiHours) kpiHours.textContent = `~${summary.total_duration_hours} giờ (${summary.total_audio_size_display})`;
-        if (kpiLoops) kpiLoops.textContent = `${summary.loop_count} lần`;
+
+        if (currentBgType === "image") {
+          if (kpiBgLabel) kpiBgLabel.textContent = "Hình nền Ảnh Tĩnh";
+          if (kpiLoops) kpiLoops.textContent = "Ảnh Tĩnh";
+          if (kpiBgSub) {
+            kpiBgSub.textContent = summary.selected_image
+              ? `${summary.selected_image.resolution || "Still Image"} · H.264 Still`
+              : "Chưa có ảnh tĩnh";
+          }
+          if (kpiRenderSub) kpiRenderSub.textContent = "H.264 Still Image · AAC 320k";
+        } else {
+          if (kpiBgLabel) kpiBgLabel.textContent = "Số vòng lặp Video";
+          if (kpiLoops) kpiLoops.textContent = `${summary.loop_count} lần`;
+          if (kpiBgSub) {
+            kpiBgSub.textContent = summary.selected_video
+              ? `Video gốc: ${summary.selected_video.duration_seconds}s / vòng`
+              : "Chưa có video loop";
+          }
+          if (kpiRenderSub) kpiRenderSub.textContent = "Stream Copy không nén · AAC 320k";
+        }
+
         if (chaptersTextarea) {
           chaptersTextarea.value = summary.chapters_text || "Chưa có bài hát nào được chọn.";
         }
       } catch (err) {
         console.error("Failed to refresh summary:", err);
       }
+    }
+
+    function switchBackgroundTab(bgType) {
+      currentBgType = bgType === "image" ? "image" : "video";
+      const isImage = currentBgType === "image";
+
+      if (tabBgVideo) {
+        tabBgVideo.className = `rounded-lg px-3 py-1.5 text-xs font-semibold transition ${!isImage ? "bg-indigo-600 text-white shadow" : "text-slate-400 hover:text-white"}`;
+      }
+      if (tabBgImage) {
+        tabBgImage.className = `rounded-lg px-3 py-1.5 text-xs font-semibold transition ${isImage ? "bg-indigo-600 text-white shadow" : "text-slate-400 hover:text-white"}`;
+      }
+      if (panelBgVideo) panelBgVideo.classList.toggle("hidden", isImage);
+      if (panelBgImage) panelBgImage.classList.toggle("hidden", !isImage);
+      if (videoModeGroup) videoModeGroup.classList.toggle("hidden", isImage);
+      if (imageModeNotice) imageModeNotice.classList.toggle("hidden", !isImage);
+
+      refreshSummary();
+    }
+
+    if (tabBgVideo) tabBgVideo.addEventListener("click", () => switchBackgroundTab("video"));
+    if (tabBgImage) tabBgImage.addEventListener("click", () => switchBackgroundTab("image"));
+
+    if (imageSelect) {
+      imageSelect.addEventListener("change", () => {
+        const opt = imageSelect.selectedOptions[0];
+        if (opt && imagePreview) {
+          const url = opt.dataset.previewUrl;
+          if (url) {
+            imagePreview.src = url;
+          }
+          if (imageMeta) {
+            const res = opt.dataset.resolution || "N/A";
+            const size = opt.dataset.size || "--";
+            imageMeta.textContent = `${res} • ${size} • H.264 Still Image`;
+          }
+        }
+        refreshSummary();
+      });
     }
 
     if (videoSelect) {
@@ -334,12 +415,17 @@
     if (btnStartRender) {
       btnStartRender.addEventListener("click", async () => {
         const videoId = videoSelect ? videoSelect.value : "";
+        const imageId = imageSelect ? imageSelect.value : "";
         const trackIds = getSelectedTrackIds();
         const videoMode = document.querySelector('input[name="video_mode"]:checked')?.value || "copy";
         const audioBitrate = document.getElementById("audio-bitrate")?.value || "320k";
         const outputFilename = document.getElementById("output-filename")?.value?.trim() || "final_playlist_video.mp4";
 
-        if (!videoId) {
+        if (currentBgType === "image" && !imageId) {
+          window.showToast("Vui lòng chọn hoặc tải lên 1 ảnh tĩnh trước.", "warning");
+          return;
+        }
+        if (currentBgType === "video" && !videoId) {
           window.showToast("Vui lòng chọn hoặc tải lên 1 video loop trước.", "warning");
           return;
         }
@@ -353,9 +439,11 @@
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              video_id: videoId,
+              background_type: currentBgType,
+              video_id: currentBgType === "video" ? videoId : null,
+              image_id: currentBgType === "image" ? imageId : null,
               track_ids: trackIds,
-              video_mode: videoMode,
+              video_mode: currentBgType === "image" ? "reencode" : videoMode,
               audio_bitrate: audioBitrate,
               output_filename: outputFilename,
             }),
@@ -402,6 +490,7 @@
   function initMediaPage() {
     setupUploadZone("audio-dropzone", "audio-file-input", "audio");
     setupUploadZone("video-dropzone", "video-file-input", "video");
+    setupUploadZone("image-dropzone", "image-file-input", "image");
 
     document.addEventListener("click", async (e) => {
       const delBtn = e.target.closest(".btn-delete-media");

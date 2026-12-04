@@ -12,10 +12,12 @@ STATIC_DIR = APP_DIR / "static"
 
 MUSIC_DIR = BASE_DIR / "music"
 VIDEO_DIR = BASE_DIR / "video"
+IMAGE_DIR = BASE_DIR / "image"
 OUTPUT_DIR = BASE_DIR / "outputs"
 
 AUDIO_EXTS = {".wav", ".mp3", ".flac", ".aac", ".ogg", ".m4a"}
 VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".webm", ".avi"}
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 
 DEFAULT_OUTPUT_FILENAME = "final_playlist_video.mp4"
 DEFAULT_CHAPTERS_FILENAME = "youtube_timestamps.txt"
@@ -25,6 +27,7 @@ def ensure_directories() -> None:
     """Create required media and output directories if they do not exist."""
     MUSIC_DIR.mkdir(parents=True, exist_ok=True)
     VIDEO_DIR.mkdir(parents=True, exist_ok=True)
+    IMAGE_DIR.mkdir(parents=True, exist_ok=True)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 

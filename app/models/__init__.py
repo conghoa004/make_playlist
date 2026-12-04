@@ -2,12 +2,14 @@
 
 from app.models.media_model import (
     AudioTrack,
+    ImageAsset,
     VideoAsset,
     YouTubeChapter,
     PlaylistSummary,
     MediaLibraryState,
 )
 from app.models.render_model import (
+    BackgroundType,
     VideoMode,
     RenderStatus,
     RenderConfig,
@@ -17,10 +19,12 @@ from app.models.render_model import (
 
 __all__ = [
     "AudioTrack",
+    "ImageAsset",
     "VideoAsset",
     "YouTubeChapter",
     "PlaylistSummary",
     "MediaLibraryState",
+    "BackgroundType",
     "VideoMode",
     "RenderStatus",
     "RenderConfig",

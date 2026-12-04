@@ -34,6 +34,18 @@ class VideoAsset(BaseModel):
     preview_url: str
 
 
+class ImageAsset(BaseModel):
+    """Represents a static background image file in the image directory."""
+
+    id: str = Field(..., description="Relative POSIX path identifier from image directory")
+    filename: str
+    extension: str
+    size_bytes: int
+    size_display: str
+    resolution: Optional[str] = None
+    preview_url: str
+
+
 class YouTubeChapter(BaseModel):
     """Represents one timestamp line in YouTube Chapters format."""
 
@@ -51,17 +63,20 @@ class PlaylistSummary(BaseModel):
     total_duration_hms: str
     total_duration_hours: float
     total_audio_size_display: str
+    background_type: str = "video"
     selected_video: Optional[VideoAsset] = None
+    selected_image: Optional[ImageAsset] = None
     loop_count: int = 0
     chapters: List[YouTubeChapter] = Field(default_factory=list)
     chapters_text: str = ""
 
 
 class MediaLibraryState(BaseModel):
-    """Full snapshot of discovered music, video assets, and system readiness."""
+    """Full snapshot of discovered music, video, image assets, and system readiness."""
 
     ffmpeg_available: bool
     ffmpeg_path: Optional[str] = None
     audio_tracks: List[AudioTrack]
     video_assets: List[VideoAsset]
+    image_assets: List[ImageAsset]
     summary: PlaylistSummary

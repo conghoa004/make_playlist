@@ -11,6 +11,8 @@ from fastapi import UploadFile
 
 from app.config import (
     AUDIO_EXTS,
+    IMAGE_DIR,
+    IMAGE_EXTS,
     MUSIC_DIR,
     VIDEO_DIR,
     VIDEO_EXTS,
@@ -19,6 +21,7 @@ from app.config import (
 )
 from app.models.media_model import (
     AudioTrack,
+    ImageAsset,
     MediaLibraryState,
     PlaylistSummary,
     VideoAsset,
@@ -140,13 +143,14 @@ class MediaService:
                     h, m, s = float(dur_match.group(1)), float(dur_match.group(2)), float(dur_match.group(3))
                     duration = h * 3600 + m * 60 + s
 
-                if file_path.suffix.lower() in VIDEO_EXTS:
+                if file_path.suffix.lower() in VIDEO_EXTS or file_path.suffix.lower() in IMAGE_EXTS:
                     res_match = re.search(r"Video:.*?,\s*(\d{2,5}x\d{2,5})", stderr)
                     if res_match:
                         resolution = res_match.group(1)
-                    fps_match = re.search(r"(\d+(?:\.\d+)?)\s*fps", stderr)
-                    if fps_match:
-                        fps = f"{fps_match.group(1)} fps"
+                    if file_path.suffix.lower() in VIDEO_EXTS:
+                        fps_match = re.search(r"(\d+(?:\.\d+)?)\s*fps", stderr)
+                        if fps_match:
+                            fps = f"{fps_match.group(1)} fps"
             except Exception:
                 pass
 
@@ -224,17 +228,56 @@ class MediaService:
             )
         return assets
 
+    def scan_image_assets(self, ffmpeg_bin: Optional[str] = None) -> List[ImageAsset]:
+        """Scan image directory recursively and return ImageAssets."""
+        ensure_directories()
+        if ffmpeg_bin is None:
+            ffmpeg_bin = detect_ffmpeg_binary()
+
+        files = [
+            p
+            for p in IMAGE_DIR.rglob("*")
+            if p.is_file() and p.suffix.lower() in IMAGE_EXTS
+        ]
+        files.sort(key=lambda p: natural_sort_key(p.relative_to(IMAGE_DIR).as_posix()))
+
+        assets: List[ImageAsset] = []
+        for path in files:
+            rel_id = path.relative_to(IMAGE_DIR).as_posix()
+            size = path.stat().st_size
+            _, resolution, _ = self.probe_media(path, ffmpeg_bin)
+            encoded_id = urllib.parse.quote(rel_id, safe="")
+            assets.append(
+                ImageAsset(
+                    id=rel_id,
+                    filename=path.name,
+                    extension=path.suffix.lower(),
+                    size_bytes=size,
+                    size_display=format_bytes(size),
+                    resolution=resolution,
+                    preview_url=f"/api/media/stream/image?file_id={encoded_id}",
+                )
+            )
+        return assets
+
     def build_playlist_summary(
         self,
         tracks: Sequence[AudioTrack],
         selected_video: Optional[VideoAsset] = None,
+        selected_image: Optional[ImageAsset] = None,
+        background_type: str = "video",
     ) -> PlaylistSummary:
         """Compute total duration, loop count, and YouTube Chapters for ordered tracks."""
         total_duration = sum(t.duration_seconds for t in tracks)
         total_size = sum(t.size_bytes for t in tracks)
 
         loop_count = 0
-        if selected_video and selected_video.duration_seconds > 0 and total_duration > 0:
+        if (
+            background_type == "video"
+            and selected_video
+            and selected_video.duration_seconds > 0
+            and total_duration > 0
+        ):
             loop_count = int(total_duration // selected_video.duration_seconds) + 2
 
         chapters: List[YouTubeChapter] = []
@@ -259,7 +302,9 @@ class MediaService:
             total_duration_hms=format_time_hms(total_duration),
             total_duration_hours=round(total_duration / 3600.0, 2) if total_duration > 0 else 0.0,
             total_audio_size_display=format_bytes(total_size),
+            background_type=background_type,
             selected_video=selected_video,
+            selected_image=selected_image,
             loop_count=loop_count,
             chapters=chapters,
             chapters_text="\n".join(chapter_lines),
@@ -268,12 +313,15 @@ class MediaService:
     def get_library_state(
         self,
         selected_video_id: Optional[str] = None,
+        selected_image_id: Optional[str] = None,
+        background_type: str = "video",
         selected_track_ids: Optional[List[str]] = None,
     ) -> MediaLibraryState:
         """Return complete MediaLibraryState for Views and APIs."""
         ffmpeg_bin = detect_ffmpeg_binary()
         all_tracks = self.scan_audio_tracks(ffmpeg_bin)
         all_videos = self.scan_video_assets(ffmpeg_bin)
+        all_images = self.scan_image_assets(ffmpeg_bin)
 
         selected_video: Optional[VideoAsset] = None
         if selected_video_id:
@@ -281,23 +329,36 @@ class MediaService:
         if selected_video is None and all_videos:
             selected_video = all_videos[0]
 
+        selected_image: Optional[ImageAsset] = None
+        if selected_image_id:
+            selected_image = next((img for img in all_images if img.id == selected_image_id), None)
+        if selected_image is None and all_images:
+            selected_image = all_images[0]
+
         if selected_track_ids is not None:
             track_map = {t.id: t for t in all_tracks}
             active_tracks = [track_map[tid] for tid in selected_track_ids if tid in track_map]
         else:
             active_tracks = all_tracks
 
-        summary = self.build_playlist_summary(active_tracks, selected_video)
+        normalized_bg = "image" if background_type == "image" else "video"
+        summary = self.build_playlist_summary(
+            active_tracks,
+            selected_video=selected_video,
+            selected_image=selected_image,
+            background_type=normalized_bg,
+        )
         return MediaLibraryState(
             ffmpeg_available=ffmpeg_bin is not None,
             ffmpeg_path=ffmpeg_bin,
             audio_tracks=all_tracks,
             video_assets=all_videos,
+            image_assets=all_images,
             summary=summary,
         )
 
     async def save_uploaded_files(self, files: List[UploadFile], media_kind: str) -> List[str]:
-        """Save uploaded audio or video files into the appropriate directory."""
+        """Save uploaded audio, video, or image files into the appropriate directory."""
         ensure_directories()
         if media_kind == "audio":
             target_dir = MUSIC_DIR
@@ -305,8 +366,11 @@ class MediaService:
         elif media_kind == "video":
             target_dir = VIDEO_DIR
             allowed_exts = VIDEO_EXTS
+        elif media_kind == "image":
+            target_dir = IMAGE_DIR
+            allowed_exts = IMAGE_EXTS
         else:
-            raise ValueError("Loại media không hợp lệ (chỉ chấp nhận 'audio' hoặc 'video').")
+            raise ValueError("Loại media không hợp lệ (chỉ chấp nhận 'audio', 'video' hoặc 'image').")
 
         saved_names: List[str] = []
         for upload in files:
@@ -327,11 +391,13 @@ class MediaService:
         return saved_names
 
     def delete_media_file(self, media_kind: str, file_id: str) -> str:
-        """Delete an audio or video file safely by relative ID."""
+        """Delete an audio, video, or image file safely by relative ID."""
         if media_kind == "audio":
             base_dir = MUSIC_DIR
         elif media_kind == "video":
             base_dir = VIDEO_DIR
+        elif media_kind == "image":
+            base_dir = IMAGE_DIR
         else:
             raise ValueError("Loại media không hợp lệ.")
 

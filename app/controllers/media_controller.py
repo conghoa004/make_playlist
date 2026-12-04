@@ -5,7 +5,7 @@ from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from app.config import MUSIC_DIR, VIDEO_DIR
+from app.config import IMAGE_DIR, MUSIC_DIR, VIDEO_DIR
 from app.models.media_model import MediaLibraryState, PlaylistSummary
 from app.services.media_service import media_service, safe_resolve_under
 
@@ -15,16 +15,24 @@ router = APIRouter(prefix="/api/media", tags=["Media API"])
 class PreviewSelectionRequest(BaseModel):
     """Payload to recalculate playlist duration, loop count, and YouTube chapters."""
 
+    background_type: str = "video"
     video_id: Optional[str] = None
+    image_id: Optional[str] = None
     track_ids: List[str] = Field(default_factory=list)
 
 
 @router.get("/state", response_model=MediaLibraryState)
 async def get_media_state(
     video_id: Optional[str] = Query(default=None),
+    image_id: Optional[str] = Query(default=None),
+    background_type: str = Query(default="video"),
 ) -> MediaLibraryState:
-    """Scan local music/ and video/ folders and return current media library state."""
-    return media_service.get_library_state(selected_video_id=video_id)
+    """Scan local music/, video/, and image/ folders and return current media library state."""
+    return media_service.get_library_state(
+        selected_video_id=video_id,
+        selected_image_id=image_id,
+        background_type=background_type,
+    )
 
 
 @router.post("/chapters/preview", response_model=PlaylistSummary)
@@ -32,6 +40,8 @@ async def preview_playlist_summary(payload: PreviewSelectionRequest) -> Playlist
     """Recalculate playlist duration, loop count, and YouTube Chapters for custom order/selection."""
     state = media_service.get_library_state(
         selected_video_id=payload.video_id,
+        selected_image_id=payload.image_id,
+        background_type=payload.background_type,
         selected_track_ids=payload.track_ids if payload.track_ids else [],
     )
     return state.summary
@@ -85,6 +95,8 @@ async def stream_media_file(
         base_dir = MUSIC_DIR
     elif media_kind == "video":
         base_dir = VIDEO_DIR
+    elif media_kind == "image":
+        base_dir = IMAGE_DIR
     else:
         raise HTTPException(status_code=400, detail="Loại media không hợp lệ.")
 

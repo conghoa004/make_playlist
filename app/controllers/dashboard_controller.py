@@ -4,7 +4,16 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
-from app.config import AUDIO_EXTS, MUSIC_DIR, OUTPUT_DIR, VIDEO_DIR, VIDEO_EXTS, VIEWS_DIR
+from app.config import (
+    AUDIO_EXTS,
+    IMAGE_DIR,
+    IMAGE_EXTS,
+    MUSIC_DIR,
+    OUTPUT_DIR,
+    VIDEO_DIR,
+    VIDEO_EXTS,
+    VIEWS_DIR,
+)
 from app.services.media_service import media_service
 from app.services.render_service import render_service
 
@@ -29,6 +38,7 @@ async def dashboard_page(request: Request) -> HTMLResponse:
             "outputs_count": len(outputs),
             "music_dir": str(MUSIC_DIR),
             "video_dir": str(VIDEO_DIR),
+            "image_dir": str(IMAGE_DIR),
             "output_dir": str(OUTPUT_DIR),
         },
     )
@@ -47,8 +57,10 @@ async def media_page(request: Request) -> HTMLResponse:
             "library": library,
             "audio_exts": ", ".join(sorted(AUDIO_EXTS)),
             "video_exts": ", ".join(sorted(VIDEO_EXTS)),
+            "image_exts": ", ".join(sorted(IMAGE_EXTS)),
             "music_dir": str(MUSIC_DIR),
             "video_dir": str(VIDEO_DIR),
+            "image_dir": str(IMAGE_DIR),
         },
     )
 
