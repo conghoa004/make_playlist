@@ -564,17 +564,16 @@
     });
   }
 
-  function uploadFiles(fileList, mediaKind, zoneEl, inputEl) {
-    const formData = new FormData();
-    let totalSelectedBytes = 0;
-    Array.from(fileList).forEach((file) => {
-      formData.append("files", file);
-      totalSelectedBytes += file.size || 0;
-    });
+  async function uploadFiles(fileList, mediaKind, zoneEl, inputEl) {
+    const files = Array.from(fileList);
+    if (!files.length) return;
+
+    const totalSelectedBytes = files.reduce((acc, f) => acc + (f.size || 0), 0);
 
     const label = zoneEl.querySelector(".upload-status-text");
     const panel = zoneEl.querySelector(".upload-progress-panel");
     const phaseEl = zoneEl.querySelector(".upload-phase");
+    const fileLabelEl = zoneEl.querySelector(".upload-file-label");
     const pctEl = zoneEl.querySelector(".upload-pct");
     const barEl = zoneEl.querySelector(".upload-bar");
     const bytesEl = zoneEl.querySelector(".upload-bytes");
@@ -583,77 +582,144 @@
 
     const origText = label ? label.textContent : "";
     zoneEl.dataset.uploading = "1";
-    if (label) label.textContent = `Đang tải lên ${fileList.length} tệp (${formatBytesJS(totalSelectedBytes)})...`;
+    if (label) label.textContent = `Đang tải lên ${files.length} tệp (${formatBytesJS(totalSelectedBytes)})...`;
     if (panel) panel.classList.remove("hidden");
-    if (phaseEl) phaseEl.textContent = "Đang tải lên...";
+    if (phaseEl) phaseEl.textContent = `Đang chuẩn bị (${files.length} tệp)...`;
+    if (fileLabelEl) fileLabelEl.textContent = files[0]?.name || "";
     if (pctEl) pctEl.textContent = "0%";
     if (barEl) barEl.style.width = "0%";
     if (bytesEl) bytesEl.textContent = `0 B / ${formatBytesJS(totalSelectedBytes)}`;
     if (speedEl) speedEl.textContent = "-- MB/s";
 
-    const xhr = new XMLHttpRequest();
-    const startTime = performance.now();
+    let activeXhr = null;
+    let cancelled = false;
+    let uploadedCount = 0;
+    let completedBytes = 0;
+    const batchStartTime = performance.now();
 
     function resetUploadState() {
       delete zoneEl.dataset.uploading;
       if (label) label.textContent = origText;
       if (panel) panel.classList.add("hidden");
+      if (fileLabelEl) fileLabelEl.textContent = "";
       if (inputEl) inputEl.value = "";
     }
 
     if (cancelBtn) {
       cancelBtn.onclick = (e) => {
         e.stopPropagation();
-        xhr.abort();
+        cancelled = true;
+        if (activeXhr) activeXhr.abort();
       };
     }
 
-    xhr.upload.addEventListener("progress", (e) => {
-      if (!e.lengthComputable) return;
-      const pct = Math.min(100, (e.loaded / e.total) * 100);
-      const elapsedSec = Math.max(0.05, (performance.now() - startTime) / 1000);
-      const mbps = e.loaded / (1024 * 1024) / elapsedSec;
+    function uploadSingleFile(file, index) {
+      return new Promise((resolve, reject) => {
+        const formData = new FormData();
+        formData.append("files", file);
 
-      if (pctEl) pctEl.textContent = `${pct.toFixed(1)}%`;
-      if (barEl) barEl.style.width = `${pct.toFixed(1)}%`;
-      if (bytesEl) bytesEl.textContent = `${formatBytesJS(e.loaded)} / ${formatBytesJS(e.total)}`;
-      if (speedEl) speedEl.textContent = `${mbps.toFixed(1)} MB/s`;
-      if (pct >= 100 && phaseEl) {
-        phaseEl.textContent = "Đang lưu tệp lên server...";
-      }
-    });
+        const xhr = new XMLHttpRequest();
+        activeXhr = xhr;
 
-    xhr.addEventListener("load", () => {
-      let data = {};
-      try {
-        data = JSON.parse(xhr.responseText || "{}");
-      } catch {
-        data = {};
+        if (phaseEl) phaseEl.textContent = `Đang tải tệp ${index + 1} / ${files.length}...`;
+        if (fileLabelEl) fileLabelEl.textContent = file.name;
+
+        xhr.upload.addEventListener("progress", (e) => {
+          const loadedInFile = e.lengthComputable ? Math.min(e.loaded, file.size || e.loaded) : 0;
+          const totalOverall = totalSelectedBytes > 0 ? totalSelectedBytes : Math.max(1, e.total || 1);
+          const overallLoaded = Math.min(totalOverall, completedBytes + loadedInFile);
+          const pct = Math.min(100, (overallLoaded / totalOverall) * 100);
+          const elapsedSec = Math.max(0.05, (performance.now() - batchStartTime) / 1000);
+          const mbps = overallLoaded / (1024 * 1024) / elapsedSec;
+
+          if (pctEl) pctEl.textContent = `${pct.toFixed(1)}%`;
+          if (barEl) barEl.style.width = `${pct.toFixed(1)}%`;
+          if (bytesEl) bytesEl.textContent = `${formatBytesJS(overallLoaded)} / ${formatBytesJS(totalOverall)}`;
+          if (speedEl) speedEl.textContent = `${mbps.toFixed(1)} MB/s`;
+        });
+
+        xhr.addEventListener("load", () => {
+          let data = {};
+          try {
+            data = JSON.parse(xhr.responseText || "{}");
+          } catch {
+            data = {};
+          }
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve(data);
+          } else {
+            reject(new Error(data.detail || `Lỗi upload tệp "${file.name}".`));
+          }
+        });
+
+        xhr.addEventListener("error", () => reject(new Error(`Lỗi mạng khi tải "${file.name}".`)));
+        xhr.addEventListener("abort", () => reject(new Error("__ABORTED__")));
+
+        xhr.open("POST", `/api/media/upload/${mediaKind}`);
+        xhr.send(formData);
+      });
+    }
+
+    try {
+      for (let i = 0; i < files.length; i += 1) {
+        if (cancelled) break;
+        const file = files[i];
+        await uploadSingleFile(file, i);
+        uploadedCount += 1;
+        completedBytes += file.size || 0;
+
+        const pct = totalSelectedBytes > 0 ? Math.min(100, (completedBytes / totalSelectedBytes) * 100) : ((i + 1) / files.length) * 100;
+        const elapsedSec = Math.max(0.05, (performance.now() - batchStartTime) / 1000);
+        const mbps = completedBytes / (1024 * 1024) / elapsedSec;
+
+        if (pctEl) pctEl.textContent = `${pct.toFixed(1)}%`;
+        if (barEl) barEl.style.width = `${pct.toFixed(1)}%`;
+        if (bytesEl) bytesEl.textContent = `${formatBytesJS(completedBytes)} / ${formatBytesJS(totalSelectedBytes)}`;
+        if (speedEl) speedEl.textContent = `${mbps.toFixed(1)} MB/s`;
       }
-      if (xhr.status >= 200 && xhr.status < 300) {
-        if (pctEl) pctEl.textContent = "100%";
-        if (barEl) barEl.style.width = "100%";
-        if (phaseEl) phaseEl.textContent = "Hoàn tất!";
-        window.showToast(data.message || "Tải lên thành công!", "success");
-        setTimeout(() => window.location.reload(), 500);
+
+      if (cancelled) {
+        window.showToast(
+          uploadedCount > 0
+            ? `Đã hủy. Đã lưu ${uploadedCount}/${files.length} tệp trước đó.`
+            : "Đã hủy tải tệp lên.",
+          "warning"
+        );
+        if (uploadedCount > 0) {
+          setTimeout(() => window.location.reload(), 700);
+        } else {
+          resetUploadState();
+        }
+        return;
+      }
+
+      if (pctEl) pctEl.textContent = "100%";
+      if (barEl) barEl.style.width = "100%";
+      if (phaseEl) phaseEl.textContent = `Hoàn tất ${uploadedCount} / ${files.length} tệp!`;
+      window.showToast(`Đã tải lên ${uploadedCount} tệp vào /${mediaKind === "audio" ? "music" : mediaKind} thành công!`, "success");
+      setTimeout(() => window.location.reload(), 700);
+    } catch (err) {
+      if (err && err.message === "__ABORTED__") {
+        window.showToast(
+          uploadedCount > 0
+            ? `Đã hủy. Đã lưu ${uploadedCount}/${files.length} tệp trước đó.`
+            : "Đã hủy tải tệp lên.",
+          "warning"
+        );
+        if (uploadedCount > 0) {
+          setTimeout(() => window.location.reload(), 700);
+        } else {
+          resetUploadState();
+        }
       } else {
-        window.showToast(data.detail || "Tải lên thất bại.", "error");
-        resetUploadState();
+        window.showToast((err && err.message) || "Tải lên thất bại.", "error");
+        if (uploadedCount > 0) {
+          setTimeout(() => window.location.reload(), 900);
+        } else {
+          resetUploadState();
+        }
       }
-    });
-
-    xhr.addEventListener("error", () => {
-      window.showToast("Lỗi mạng khi tải tệp lên.", "error");
-      resetUploadState();
-    });
-
-    xhr.addEventListener("abort", () => {
-      window.showToast("Đã hủy tải tệp lên.", "warning");
-      resetUploadState();
-    });
-
-    xhr.open("POST", `/api/media/upload/${mediaKind}`);
-    xhr.send(formData);
+    }
   }
 
   // --- Outputs Page Logic ---

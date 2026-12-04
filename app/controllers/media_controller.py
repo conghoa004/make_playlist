@@ -51,18 +51,20 @@ async def preview_playlist_summary(payload: PreviewSelectionRequest) -> Playlist
 async def upload_media_files(
     media_kind: str,
     files: List[UploadFile] = File(...),
+    include_state: bool = Query(default=False),
 ) -> dict:
-    """Upload one or more audio or video files."""
+    """Upload one or more audio, video, or image files."""
     try:
         saved = await media_service.save_uploaded_files(files, media_kind)
         if not saved:
             raise HTTPException(status_code=400, detail="Không có tệp nào được tải lên.")
-        state = media_service.get_library_state()
-        return {
+        payload: dict = {
             "message": f"Đã tải lên {len(saved)} tệp thành công.",
             "uploaded": saved,
-            "state": state,
         }
+        if include_state:
+            payload["state"] = media_service.get_library_state()
+        return payload
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
