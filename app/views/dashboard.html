@@ -1,0 +1,346 @@
+{% extends "layouts/base.html" %}
+
+{% block content %}
+<div id="dashboard-root" data-initial-status="{{ job.status.value }}">
+  <!-- Header -->
+  <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight text-white">Studio Ghép Video Playlist</h1>
+      <p class="mt-1 text-sm text-slate-400">
+        Tự động lặp video loop khớp chính xác 100% tổng thời lượng nhạc &amp; tạo YouTube Chapters chuẩn thuật toán.
+      </p>
+    </div>
+    <div class="flex items-center gap-2.5">
+      <a href="/media"
+         class="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition">
+        <svg class="h-4 w-4 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+        </svg>
+        Thêm Nhạc / Video
+      </a>
+      <a href="/outputs"
+         class="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition">
+        <span>Kết quả đã xuất ({{ outputs_count }})</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- KPI Summary Cards -->
+  <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="rounded-2xl border border-slate-800/90 bg-slate-900/70 p-4 backdrop-blur">
+      <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Bài hát đã chọn</p>
+      <p id="kpi-track-count" class="mt-2 text-2xl font-bold text-white">{{ library.summary.track_count }}</p>
+      <p class="mt-1 text-xs text-slate-500">Tổng phát hiện: {{ library.audio_tracks|length }} tệp trong <code class="text-slate-400">music/</code></p>
+    </div>
+
+    <div class="rounded-2xl border border-slate-800/90 bg-slate-900/70 p-4 backdrop-blur">
+      <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Tổng thời lượng</p>
+      <p id="kpi-total-duration" class="mt-2 font-mono text-2xl font-bold text-indigo-300">{{ library.summary.total_duration_hms }}</p>
+      <p id="kpi-total-hours" class="mt-1 text-xs text-slate-500">~{{ library.summary.total_duration_hours }} giờ ({{ library.summary.total_audio_size_display }})</p>
+    </div>
+
+    <div class="rounded-2xl border border-slate-800/90 bg-slate-900/70 p-4 backdrop-blur">
+      <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Số vòng lặp Video</p>
+      <p id="kpi-loop-count" class="mt-2 text-2xl font-bold text-violet-300">{{ library.summary.loop_count }} lần</p>
+      <p class="mt-1 text-xs text-slate-500">
+        {% if library.summary.selected_video %}
+          Video gốc: {{ library.summary.selected_video.duration_seconds }}s / vòng
+        {% else %}
+          Chưa có video loop
+        {% endif %}
+      </p>
+    </div>
+
+    <div class="rounded-2xl border border-slate-800/90 bg-slate-900/70 p-4 backdrop-blur">
+      <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Trạng thái Render</p>
+      <p id="kpi-render-status" class="mt-2 text-2xl font-bold text-emerald-300">
+        {% if job.status.value == 'running' %}Đang Render...
+        {% elif job.status.value == 'completed' %}Hoàn tất
+        {% elif job.status.value == 'failed' %}Thất bại
+        {% elif job.status.value == 'cancelled' %}Đã hủy
+        {% else %}Sẵn sàng{% endif %}
+      </p>
+      <p class="mt-1 text-xs text-slate-500">Stream Copy không nén · AAC 320k</p>
+    </div>
+  </div>
+
+  <!-- Main Workspace Grid -->
+  <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
+    <!-- Left Column: Video Loop + Tracklist -->
+    <div class="space-y-6 xl:col-span-7">
+      <!-- Video Loop Selector & Preview -->
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+        <div class="mb-4 flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-semibold text-white">1. Video Loop Nền</h2>
+            <p class="text-xs text-slate-400">Chọn video ngắn từ thư mục <code class="text-slate-300">video/</code> để lặp xuyên suốt playlist.</p>
+          </div>
+          <a href="/media" class="text-xs font-medium text-indigo-400 hover:text-indigo-300">Quản lý video →</a>
+        </div>
+
+        {% if library.video_assets %}
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-12 items-center">
+          <div class="md:col-span-5 overflow-hidden rounded-xl border border-slate-800 bg-black aspect-video">
+            <video id="video-preview-player"
+                   src="{{ library.summary.selected_video.preview_url }}"
+                   class="h-full w-full object-cover"
+                   controls loop muted playsinline></video>
+          </div>
+          <div class="md:col-span-7 space-y-3">
+            <div>
+              <label for="video-select" class="mb-1.5 block text-xs font-medium text-slate-300">Chọn tệp video loop</label>
+              <select id="video-select"
+                      class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none">
+                {% for vid in library.video_assets %}
+                <option value="{{ vid.id }}"
+                        data-preview-url="{{ vid.preview_url }}"
+                        data-duration="{{ vid.duration_seconds }}s"
+                        data-resolution="{{ vid.resolution or 'N/A' }}"
+                        data-fps="{{ vid.fps or 'N/A' }}"
+                        data-size="{{ vid.size_display }}"
+                        {% if library.summary.selected_video and vid.id == library.summary.selected_video.id %}selected{% endif %}>
+                  {{ vid.filename }} ({{ vid.duration_seconds }}s · {{ vid.size_display }})
+                </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2.5 text-xs text-slate-300">
+              <span class="text-slate-500">Thông số:</span>
+              <span id="video-meta-info" class="ml-1 font-mono">
+                {% if library.summary.selected_video %}
+                  {{ library.summary.selected_video.resolution or 'N/A' }} • {{ library.summary.selected_video.fps or 'N/A' }} • {{ library.summary.selected_video.duration_seconds }}s • {{ library.summary.selected_video.size_display }}
+                {% endif %}
+              </span>
+            </div>
+          </div>
+        </div>
+        {% else %}
+        <div class="rounded-xl border border-dashed border-slate-700 bg-slate-950/50 p-6 text-center">
+          <p class="text-sm text-slate-300">Chưa có video nào trong thư mục <code class="text-indigo-300">video/</code>.</p>
+          <a href="/media" class="mt-3 inline-flex items-center rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition">
+            Tải lên Video Loop
+          </a>
+        </div>
+        {% endif %}
+      </section>
+
+      <!-- Tracklist & Natural Sort Ordering -->
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+        <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 class="text-base font-semibold text-white">2. Danh sách Nhạc (Natural Sort)</h2>
+            <p class="text-xs text-slate-400">Tick chọn bài hát và dùng ↑ / ↓ để tùy chỉnh thứ tự phát.</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" id="btn-select-all" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-700">Chọn tất cả</button>
+            <button type="button" id="btn-deselect-all" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-700">Bỏ chọn</button>
+            <button type="button" id="btn-reset-sort" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs text-indigo-300 hover:bg-slate-700">Reset Sort</button>
+          </div>
+        </div>
+
+        <!-- Sticky Inline Audio Preview Bar -->
+        <div id="audio-preview-bar" class="mb-3 hidden rounded-xl border border-indigo-500/30 bg-indigo-950/40 p-3">
+          <div class="mb-2 flex items-center justify-between text-xs">
+            <span id="audio-preview-title" class="truncate font-medium text-indigo-200">Đang phát...</span>
+            <button type="button" id="btn-close-audio-bar" class="text-slate-400 hover:text-white">Đóng ✕</button>
+          </div>
+          <audio id="audio-preview-player" controls class="h-9 w-full"></audio>
+        </div>
+
+        {% if library.audio_tracks %}
+        <div class="max-h-[460px] overflow-y-auto rounded-xl border border-slate-800">
+          <table class="min-w-full divide-y divide-slate-800 text-left text-xs">
+            <thead class="sticky top-0 z-10 bg-slate-950/95 text-slate-400 backdrop-blur">
+              <tr>
+                <th class="px-3 py-2.5 w-8"></th>
+                <th class="px-2 py-2.5 w-10">#</th>
+                <th class="px-3 py-2.5">Tên bài hát</th>
+                <th class="px-3 py-2.5">Thời lượng</th>
+                <th class="px-3 py-2.5 hidden sm:table-cell">Dung lượng</th>
+                <th class="px-3 py-2.5 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="track-list-body" class="divide-y divide-slate-800/70 bg-slate-900/40">
+              {% for track in library.audio_tracks %}
+              <tr data-track-id="{{ track.id }}" class="hover:bg-slate-800/40 transition">
+                <td class="px-3 py-2.5">
+                  <input type="checkbox" checked class="track-checkbox h-4 w-4 rounded border-slate-600 bg-slate-950 text-indigo-500 focus:ring-indigo-500" />
+                </td>
+                <td class="track-order-num px-2 py-2.5 font-mono text-slate-400">{{ track.order_index }}</td>
+                <td class="px-3 py-2.5">
+                  <div class="font-medium text-slate-100 truncate max-w-[200px] sm:max-w-[260px]" title="{{ track.filename }}">{{ track.title }}</div>
+                  <span class="text-[10px] uppercase text-slate-500">{{ track.extension }}</span>
+                </td>
+                <td class="px-3 py-2.5 font-mono text-indigo-300">{{ track.duration_hms }}</td>
+                <td class="px-3 py-2.5 text-slate-400 hidden sm:table-cell">{{ track.size_display }}</td>
+                <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                  <button type="button"
+                          class="btn-play-track rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] text-emerald-300 hover:bg-slate-700"
+                          data-preview-url="{{ track.preview_url }}"
+                          data-title="{{ track.title }}"
+                          title="Nghe thử">▶</button>
+                  <button type="button" class="btn-move-up rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-700" title="Lên">↑</button>
+                  <button type="button" class="btn-move-down rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-700" title="Xuống">↓</button>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="rounded-xl border border-dashed border-slate-700 bg-slate-950/50 p-6 text-center">
+          <p class="text-sm text-slate-300">Chưa có bài hát nào trong thư mục <code class="text-indigo-300">music/</code>.</p>
+          <a href="/media" class="mt-3 inline-flex items-center rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition">
+            Tải lên Danh sách Nhạc
+          </a>
+        </div>
+        {% endif %}
+      </section>
+    </div>
+
+    <!-- Right Column: Render Config + Live Progress + YouTube Chapters -->
+    <div class="space-y-6 xl:col-span-5">
+      <!-- Render Config Card -->
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+        <h2 class="text-base font-semibold text-white">3. Cấu hình Xuất Video</h2>
+        <p class="mt-0.5 mb-4 text-xs text-slate-400">Chọn chế độ xử lý FFmpeg và chuẩn âm thanh đầu ra.</p>
+
+        <div class="space-y-4">
+          <!-- Video Mode -->
+          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <label class="relative flex cursor-pointer rounded-xl border border-slate-700 bg-slate-950/70 p-3 hover:border-indigo-500/60 transition">
+              <input type="radio" name="video_mode" value="copy" checked class="mt-0.5 h-4 w-4 text-indigo-500" />
+              <div class="ml-2.5">
+                <span class="block text-xs font-semibold text-white">Stream Copy (Khuyên dùng)</span>
+                <span class="mt-0.5 block text-[11px] text-slate-400">Giữ gốc 100%, siêu tốc 50x-100x</span>
+              </div>
+            </label>
+            <label class="relative flex cursor-pointer rounded-xl border border-slate-700 bg-slate-950/70 p-3 hover:border-indigo-500/60 transition">
+              <input type="radio" name="video_mode" value="reencode" class="mt-0.5 h-4 w-4 text-indigo-500" />
+              <div class="ml-2.5">
+                <span class="block text-xs font-semibold text-white">Re-encode H.264</span>
+                <span class="mt-0.5 block text-[11px] text-slate-400">Nén file nhẹ hơn (CRF 22)</span>
+              </div>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label for="audio-bitrate" class="mb-1.5 block text-xs font-medium text-slate-300">Bitrate Audio (AAC)</label>
+              <select id="audio-bitrate" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none">
+                <option value="320k" selected>320 kbps (Studio)</option>
+                <option value="256k">256 kbps (High)</option>
+                <option value="192k">192 kbps (Standard)</option>
+              </select>
+            </div>
+            <div>
+              <label for="output-filename" class="mb-1.5 block text-xs font-medium text-slate-300">Tên file MP4 đầu ra</label>
+              <input id="output-filename" type="text" value="final_playlist_video.mp4"
+                     class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+            </div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="flex gap-2.5 pt-1">
+            <button type="button" id="btn-start-render"
+                    class="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 hover:from-indigo-500 hover:to-violet-500 transition">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              Bắt đầu Xuất Video
+            </button>
+            <button type="button" id="btn-cancel-render"
+                    class="{% if job.status.value != 'running' %}hidden{% endif %} rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-sm font-semibold text-rose-300 hover:bg-rose-500/25 transition">
+              Hủy
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Render Progress Monitor -->
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="text-base font-semibold text-white">Tiến trình Render (Live)</h2>
+          <span id="render-status-badge"
+                class="inline-flex items-center rounded-full border border-slate-700 bg-slate-800 px-2.5 py-0.5 text-xs font-medium text-slate-300">
+            {% if job.status.value == 'running' %}Đang Render...
+            {% elif job.status.value == 'completed' %}Hoàn tất
+            {% elif job.status.value == 'failed' %}Thất bại
+            {% elif job.status.value == 'cancelled' %}Đã hủy
+            {% else %}Sẵn sàng{% endif %}
+          </span>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="mb-2 flex items-center justify-between text-xs">
+          <span id="render-processed-text" class="font-mono text-slate-300">{{ job.processed_hms }} / {{ job.total_hms }}</span>
+          <span id="render-progress-pct" class="font-mono font-bold text-indigo-300">{{ "%.1f"|format(job.progress_percent) }}%</span>
+        </div>
+        <div class="h-3 w-full overflow-hidden rounded-full bg-slate-950 border border-slate-800">
+          <div id="render-progress-bar"
+               class="h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-400 transition-all duration-300"
+               style="width: {{ job.progress_percent }}%"></div>
+        </div>
+
+        <div class="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
+          <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-2">
+            <span class="block text-[10px] text-slate-500">Tốc độ</span>
+            <span id="render-speed-text" class="font-mono font-semibold text-amber-300">{{ job.speed_x }}x</span>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-2">
+            <span class="block text-[10px] text-slate-500">Còn lại (ETA)</span>
+            <span id="render-eta-text" class="font-mono font-semibold text-slate-200">{{ job.eta_display }}</span>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-2">
+            <span class="block text-[10px] text-slate-500">Đã chạy</span>
+            <span id="render-elapsed-text" class="font-mono font-semibold text-slate-200">{{ job.elapsed_display }}</span>
+          </div>
+        </div>
+
+        <!-- Completed Banner -->
+        <div id="render-completed-banner" class="{% if job.status.value != 'completed' %}hidden{% endif %} mt-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-xs">
+          <p class="font-semibold text-emerald-300">Xuất video hoàn tất!</p>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <a id="render-download-video"
+               href="/api/render/outputs/download?file_id={{ job.output_filename }}"
+               class="inline-flex items-center rounded-lg bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-500">
+              ⬇ Tải Video MP4
+            </a>
+            <a id="render-download-chapters"
+               href="/api/render/outputs/download?file_id={{ job.chapters_filename }}"
+               class="inline-flex items-center rounded-lg border border-emerald-500/40 bg-slate-900 px-3 py-1.5 font-medium text-emerald-200 hover:bg-slate-800">
+              ⬇ Tải Chapters .txt
+            </a>
+          </div>
+        </div>
+
+        <!-- Error Banner -->
+        <div id="render-error-banner" class="{% if job.status.value != 'failed' %}hidden{% endif %} mt-4 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
+          <span id="render-error-msg">{{ job.error_message or '' }}</span>
+        </div>
+
+        <!-- Live FFmpeg Console -->
+        <pre id="render-logs-box"
+             class="mt-4 max-h-36 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-400">{{ job.logs|join('\n') if job.logs else 'Sẵn sàng nhận lệnh xuất video...' }}</pre>
+      </section>
+
+      <!-- YouTube Chapters Preview -->
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+        <div class="mb-3 flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-semibold text-white">YouTube Chapters Preview</h2>
+            <p class="text-xs text-slate-400">Dán trực tiếp vào phần Mô tả video YouTube.</p>
+          </div>
+          <button type="button" id="btn-copy-chapters"
+                  class="rounded-xl border border-indigo-500/40 bg-indigo-500/15 px-3 py-1.5 text-xs font-medium text-indigo-300 hover:bg-indigo-500/25 transition">
+            Copy Chapters
+          </button>
+        </div>
+        <textarea id="chapters-preview-text" readonly rows="8"
+                  class="w-full rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-xs leading-relaxed text-slate-200 focus:outline-none">{{ library.summary.chapters_text or 'Chưa có bài hát nào.' }}</textarea>
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}

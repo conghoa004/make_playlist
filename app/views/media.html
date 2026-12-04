@@ -1,0 +1,131 @@
+{% extends "layouts/base.html" %}
+
+{% block content %}
+<div id="media-page-root" class="space-y-6">
+  <!-- Header -->
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight text-white">Thư viện Media (Nhạc &amp; Video Loop)</h1>
+      <p class="mt-1 text-sm text-slate-400">
+        Tải lên trực tiếp qua trình duyệt hoặc chép file vào <code class="text-slate-300">music/</code> và <code class="text-slate-300">video/</code>.
+      </p>
+    </div>
+    <a href="/" class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition">
+      ← Quay lại Studio
+    </a>
+  </div>
+
+  <!-- Upload Dropzones -->
+  <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+    <!-- Audio Upload -->
+    <div id="audio-dropzone"
+         class="cursor-pointer rounded-2xl border-2 border-dashed border-slate-700 bg-slate-900/60 p-6 text-center hover:border-indigo-500/60 hover:bg-slate-900 transition">
+      <input id="audio-file-input" type="file" multiple accept="{{ audio_exts }}" class="hidden" />
+      <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-400">
+        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
+        </svg>
+      </div>
+      <p class="text-sm font-semibold text-white">Tải lên Danh sách Nhạc</p>
+      <p class="upload-status-text mt-1 text-xs text-slate-400">Kéo thả hoặc bấm để chọn nhiều tệp ({{ audio_exts }})</p>
+      <p class="mt-2 font-mono text-[11px] text-slate-500 truncate">{{ music_dir }}</p>
+    </div>
+
+    <!-- Video Upload -->
+    <div id="video-dropzone"
+         class="cursor-pointer rounded-2xl border-2 border-dashed border-slate-700 bg-slate-900/60 p-6 text-center hover:border-violet-500/60 hover:bg-slate-900 transition">
+      <input id="video-file-input" type="file" multiple accept="{{ video_exts }}" class="hidden" />
+      <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-400">
+        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+        </svg>
+      </div>
+      <p class="text-sm font-semibold text-white">Tải lên Video Loop Nền</p>
+      <p class="upload-status-text mt-1 text-xs text-slate-400">Kéo thả hoặc bấm để chọn tệp ({{ video_exts }})</p>
+      <p class="mt-2 font-mono text-[11px] text-slate-500 truncate">{{ video_dir }}</p>
+    </div>
+  </div>
+
+  <!-- Video Assets Section -->
+  <section class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+    <h2 class="mb-4 text-base font-semibold text-white">Video Loop hiện có ({{ library.video_assets|length }})</h2>
+    {% if library.video_assets %}
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {% for vid in library.video_assets %}
+      <div class="overflow-hidden rounded-xl border border-slate-800 bg-slate-950/70">
+        <div class="aspect-video bg-black">
+          <video src="{{ vid.preview_url }}" controls loop muted playsinline class="h-full w-full object-cover"></video>
+        </div>
+        <div class="p-3.5">
+          <p class="truncate text-sm font-semibold text-white" title="{{ vid.filename }}">{{ vid.filename }}</p>
+          <p class="mt-1 font-mono text-xs text-slate-400">
+            {{ vid.resolution or 'N/A' }} · {{ vid.fps or 'N/A' }} · {{ vid.duration_seconds }}s · {{ vid.size_display }}
+          </p>
+          <div class="mt-3 flex justify-end">
+            <button type="button"
+                    class="btn-delete-media rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
+                    data-kind="video"
+                    data-file-id="{{ vid.id }}"
+                    data-filename="{{ vid.filename }}">
+              Xóa video
+            </button>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-sm text-slate-400">Chưa có video nào trong thư mục <code class="text-slate-300">video/</code>.</p>
+    {% endif %}
+  </section>
+
+  <!-- Audio Tracks Section -->
+  <section class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+    <div class="mb-4 flex items-center justify-between">
+      <h2 class="text-base font-semibold text-white">Danh sách Bài hát ({{ library.audio_tracks|length }})</h2>
+      <span class="font-mono text-xs text-indigo-300">Tổng: {{ library.summary.total_duration_hms }}</span>
+    </div>
+
+    {% if library.audio_tracks %}
+    <div class="overflow-x-auto rounded-xl border border-slate-800">
+      <table class="min-w-full divide-y divide-slate-800 text-left text-xs">
+        <thead class="bg-slate-950 text-slate-400">
+          <tr>
+            <th class="px-4 py-3">#</th>
+            <th class="px-4 py-3">Tên tệp</th>
+            <th class="px-4 py-3">Thời lượng</th>
+            <th class="px-4 py-3">Dung lượng</th>
+            <th class="px-4 py-3">Nghe thử</th>
+            <th class="px-4 py-3 text-right">Xóa</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-800/70 bg-slate-900/40">
+          {% for track in library.audio_tracks %}
+          <tr class="hover:bg-slate-800/40">
+            <td class="px-4 py-2.5 font-mono text-slate-400">{{ track.order_index }}</td>
+            <td class="px-4 py-2.5 font-medium text-slate-100">{{ track.filename }}</td>
+            <td class="px-4 py-2.5 font-mono text-indigo-300">{{ track.duration_hms }}</td>
+            <td class="px-4 py-2.5 text-slate-400">{{ track.size_display }}</td>
+            <td class="px-4 py-2.5">
+              <audio src="{{ track.preview_url }}" controls preload="none" class="h-8 w-52"></audio>
+            </td>
+            <td class="px-4 py-2.5 text-right">
+              <button type="button"
+                      class="btn-delete-media rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs text-rose-300 hover:bg-rose-500/20"
+                      data-kind="audio"
+                      data-file-id="{{ track.id }}"
+                      data-filename="{{ track.filename }}">
+                Xóa
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="text-sm text-slate-400">Chưa có bài hát nào trong thư mục <code class="text-slate-300">music/</code>.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
