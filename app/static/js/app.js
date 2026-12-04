@@ -1,5 +1,5 @@
 /**
- * TUNE_LOOP Studio Frontend Controller (MVC View Helper)
+ * Make Playlist Frontend Controller (MVC View Helper)
  * Handles toast notifications, live playlist recalculation, SSE render tracking,
  * drag-and-drop uploads, and output previews.
  */

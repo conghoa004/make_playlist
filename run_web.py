@@ -1,4 +1,4 @@
-"""Launcher script for TUNE_LOOP FastAPI MVC Web Studio."""
+"""Launcher script for Make Playlist FastAPI MVC Web Studio."""
 
 import uvicorn
 

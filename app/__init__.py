@@ -1,1 +1,1 @@
-"""TUNE_LOOP FastAPI MVC Application Package."""
+"""Make Playlist FastAPI MVC Application Package."""

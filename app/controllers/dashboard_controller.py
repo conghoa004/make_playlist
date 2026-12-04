@@ -14,7 +14,7 @@ templates = Jinja2Templates(directory=str(VIEWS_DIR))
 
 @router.get("/", response_class=HTMLResponse)
 async def dashboard_page(request: Request) -> HTMLResponse:
-    """Render the main TUNE_LOOP Studio dashboard view."""
+    """Render the main Make Playlist dashboard view."""
     library = media_service.get_library_state()
     job = render_service.get_current_job()
     outputs = render_service.list_outputs()

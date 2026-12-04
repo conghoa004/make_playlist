@@ -1,132 +1,149 @@
-# 🎵 TUNE_LOOP - Auto Video Playlist Generator
+# 🎵 Make Playlist — Auto Video Playlist Generator
 
-Công cụ tự động ghép danh sách các bài hát (`.wav`, `.mp3`, `.flac`, `.m4a`,...) với 1 video loop ngắn (~12 - 13s) tạo ra video playlist hoàn chỉnh có thời lượng **bằng chính xác 100%** tổng thời lượng của toàn bộ danh sách nhạc. 
+Công cụ tự động ghép danh sách bài hát (`.wav`, `.mp3`, `.flac`, `.aac`, `.ogg`, `.m4a`) với một video loop ngắn (`.mp4`, `.mkv`, `.mov`, `.webm`, `.avi`) để tạo thành video playlist hoàn chỉnh có thời lượng **khớp chính xác 100%** tổng thời lượng nhạc, đồng thời tự động sinh mốc thời gian **YouTube Chapters**.
 
-Được thiết kế chuyên biệt để chạy trên nền tảng đám mây **Kaggle** (hoặc chạy offline trực tiếp trên máy tính).
-
----
-
-## 🌟 TÍNH NĂNG NỔI BẬT
-
-* 💎 **Giữ nguyên 100% chất lượng gốc (Zero Quality Loss)**: 
-  Sử dụng cơ chế FFmpeg Stream Copy (`-c:v copy`). Video nền 2K (2560x1440) @ 60 FPS được giữ nguyên vẹn từng khung hình, không bị nén lại, không bị mờ hay vỡ hạt.
-* ⚡ **Tốc độ render siêu tốc (50x - 100x)**: 
-  Xử lý toàn bộ video playlist dài hơn **2 giờ 13 phút chỉ mất từ 1 – 2 phút**!
-* 🔍 **Tự động nhận diện tài nguyên thông minh (Smart Auto-Discovery)**: 
-  Tự động tìm kiếm video loop và danh sách bài hát trong thư mục Kaggle hoặc local, hỗ trợ nhận diện cả khi người dùng nhập đường dẫn thư mục hoặc file.
-* 🔢 **Sắp xếp thứ tự tự nhiên (Natural Sort)**: 
-  Tự động sắp xếp các bài hát theo thứ tự số học chuẩn: `1 -> 2 -> ... -> 9 -> 10 -> ... -> 40` (không bị lỗi đảo lộn thứ tự như bảng chữ cái thông thường: `1, 10, 2`).
-* 📺 **Tự động tạo YouTube Chapters chuẩn thuật toán**: 
-  Xuất file `youtube_timestamps.txt` với mốc thời gian bắt đầu chính xác từ `0:00:00` (chuẩn bắt buộc của YouTube cho video > 1 giờ). Chỉ cần copy dán vào mô tả video là YouTube tự động tạo các thanh phân đoạn bài hát.
-* 📊 **Thanh tiến trình trực quan (Visual Progress Bar)**: 
-  Giao diện cập nhật thời gian thực hiển thị `%`, thanh tiến trình đồ họa, tốc độ render (`Speed`) và thời gian còn lại dự kiến (`ETA`) mà không làm tràn hay rối log màn hình.
-* 🎧 **Âm thanh chuẩn phòng thu**: 
-  Toàn bộ các track nhạc được gom và mã hóa sang chuẩn **AAC 320 kbps Stereo** (bitrate cao nhất của định dạng MP4/YouTube).
+Dự án hỗ trợ **3 chế độ sử dụng**:
+1. **Web Studio (MVC — FastAPI + TailwindCSS)**: Giao diện web trực quan để quản lý nhạc/video, sắp xếp track, theo dõi tiến trình render thời gian thực (SSE) và tải kết quả.
+2. **CLI Local (`create_playlist_local.py`)**: Chạy nhanh bằng dòng lệnh trên máy tính cá nhân.
+3. **Kaggle Cloud (`kaggle-video-playlist-generator.ipynb`)**: Chạy trên môi trường Kaggle Notebook.
 
 ---
 
-## 📁 CẤU TRÚC THƯ MỤC DỰ ÁN
+## 🌟 Tính năng nổi bật
+
+- **Kiến trúc Web MVC rõ ràng (FastAPI + Jinja2 + TailwindCSS)**: Tách biệt `Models`, `Services`, `Controllers` và `Views` dễ bảo trì và mở rộng.
+- **Giữ nguyên 100% chất lượng video gốc (`Stream Copy`)**: Dùng FFmpeg `-c:v copy` để sao chép nguyên vẹn khung hình gốc (2K/4K 60fps) với tốc độ xử lý cực nhanh. Hỗ trợ thêm tùy chọn **Re-encode H.264 (CRF 22)** khi cần giảm dung lượng file.
+- **Âm thanh chuẩn Studio**: Gộp danh sách nhạc và mã hóa sang chuẩn **AAC Stereo** với tùy chọn bitrate `320k` (mặc định), `256k`, `192k` hoặc `128k` (qua API).
+- **Natural Sort thông minh**: Sắp xếp bài hát theo thứ tự số tự nhiên (`1 -> 2 -> ... -> 9 -> 10`), đồng thời cho phép tick chọn, đổi thứ tự `↑ / ↓` và nghe thử trực tiếp trên web.
+- **Theo dõi Render thời gian thực (SSE)**: Hiển thị phần trăm hoàn thành, thời lượng đã xử lý, tốc độ (`x`), thời gian còn lại (`ETA`), log FFmpeg trực tiếp và nút hủy tiến trình.
+- **Tự động tạo YouTube Chapters**: Xuất file `youtube_timestamps.txt` (hoặc `<tên_file>_timestamps.txt`) đúng chuẩn YouTube (tự động dùng định dạng `H:MM:SS` bắt đầu từ `0:00:00` khi playlist ≥ 1 giờ, hoặc `MM:SS` khi < 1 giờ).
+
+---
+
+## 📁 Cấu trúc thư mục dự án
 
 ```text
-TUNE_LOOP/
-│
-├── music/                               # Thư mục chứa các file nhạc đầu vào (.wav, .mp3,...)
-│   ├── 1 - Faded Radio Static...wav
-│   ├── 2 - Faded Radio Static...wav
-│   └── ... (40 bài hát)
-│
-├── video/                               # Thư mục chứa video nền lặp lại
-│   └── lofi.mp4                         # Video loop 2K 1440p 60fps (~13.12s)
-│
-├── kaggle_video_playlist_generator.ipynb # Jupyter Notebook chạy trên Kaggle Cloud
-├── create_playlist_local.py             # Script Python chạy offline trên máy tính
-├── TUNE_LOOP.zip                        # File nén dữ liệu sẵn sàng upload lên Kaggle
-└── README.md                            # Hướng dẫn chi tiết dự án
+MAKE_PLAYLIST/
+├── app/                                      # Ứng dụng Web MVC (FastAPI + TailwindCSS)
+│   ├── __init__.py
+│   ├── config.py                             # Cấu hình đường dẫn & tự động dò FFmpeg
+│   ├── main.py                               # FastAPI entrypoint, mount static & routers
+│   ├── models/                               # [M] Pydantic & Domain Models
+│   │   ├── media_model.py                    # AudioTrack, VideoAsset, YouTubeChapter, PlaylistSummary
+│   │   └── render_model.py                   # RenderConfig, RenderJob, RenderStatus, OutputFileItem
+│   ├── services/                             # Business Logic & FFmpeg Runner
+│   │   ├── media_service.py                  # Quét media, Natural Sort, upload/delete, probe metadata
+│   │   └── render_service.py                 # Chạy FFmpeg nền, parse tiến độ, quản lý outputs
+│   ├── controllers/                          # [C] FastAPI Routers
+│   │   ├── dashboard_controller.py           # Render Views: /, /media, /outputs
+│   │   ├── media_controller.py               # Media API: /api/media/*
+│   │   └── render_controller.py              # Render & SSE API: /api/render/*
+│   ├── views/                                # [V] Jinja2 Templates + TailwindCSS
+│   │   ├── layouts/base.html                 # Layout chung, sidebar & toast notifications
+│   │   ├── dashboard.html                    # Studio Dashboard chính
+│   │   ├── media.html                        # Trang quản lý & upload nhạc/video
+│   │   └── outputs.html                      # Trang xem, copy chapters & tải video đầu ra
+│   └── static/
+│       ├── css/custom.css
+│       └── js/app.js                         # Xử lý SSE, drag-drop upload & tương tác UI
+├── music/                                    # Thư mục chứa file nhạc đầu vào
+├── video/                                    # Thư mục chứa video loop nền
+├── outputs/                                  # Thư mục lưu video & chapters xuất từ Web UI
+├── create_playlist_local.py                  # Script CLI chạy offline
+├── kaggle-video-playlist-generator.ipynb     # Notebook chạy trên Kaggle Cloud
+├── requirements.txt                          # Thư viện Python cho Web Studio & FFmpeg
+├── run_web.py                                # Script khởi chạy Web Server
+└── README.md
 ```
 
 ---
 
-## 🚀 HƯỚNG DẪN CHẠY TRÊN KAGGLE (CLOUD)
+## 💻 Hướng dẫn cài đặt & sử dụng Web Studio (Local)
 
-### Bước 1: Chuẩn bị Dataset trên Kaggle
-1. File nén `TUNE_LOOP.zip` đã được đóng gói sẵn trong thư mục dự án (chứa 2 thư mục `music` và `video`).
-2. Truy cập [Kaggle Datasets](https://www.kaggle.com/datasets) -> Nhấn nút **New Dataset**.
-3. Đặt tiêu đề (Ví dụ: `tune-loop-dataset`).
-4. Kéo thả file `TUNE_LOOP.zip` vào để tải lên -> Nhấn **Create**.
+### 1. Yêu cầu môi trường
+- Python **3.10+** (khuyên dùng 3.12).
+- **FFmpeg**: Cài sẵn vào hệ thống hoặc dùng gói `imageio-ffmpeg` có trong `requirements.txt`.
 
-### Bước 2: Tạo và Cấu hình Notebook
-1. Truy cập [Kaggle Code](https://www.kaggle.com/code) -> Nhấn **New Notebook**.
-2. Chọn menu trên thanh công cụ: **File** -> **Import Notebook** -> Chọn file [kaggle_video_playlist_generator.ipynb](file:///d:/WORK_SPACE/TUNE_LOOP/kaggle_video_playlist_generator.ipynb) từ máy tính.
-3. Ở cột cấu hình bên phải (**Sidebar**):
-   * Mục **Data**: Nhấn **+ Add Data** -> Chọn Dataset bạn vừa tạo ở Bước 1.
-   * Mục **Notebook options**:
-     * **Internet**: Bật **On**.
-     * **Accelerator**: Có thể chọn **None (CPU)** hoặc **GPU T4** (chế độ Stream Copy chạy siêu nhanh trên cả CPU).
+### 2. Cài đặt thư viện
+Mở PowerShell / Terminal tại thư mục dự án và chạy:
 
-### Bước 3: Chạy xuất Video
-1. Nhấn nút **Run All** (hoặc chạy lần lượt từng ô code từ Bước 1 đến Bước 5).
-2. Theo dõi thanh tiến trình hiển thị trực quan:
-   ```text
-   =================================================================
-   🚀 ĐANG XUẤT VIDEO (KHÔNG NÉN - ZERO QUALITY LOSS)...
-   🔄 Tiến độ: [████████████████░░░░░░░░░░░░]  58.4%
-   ⏱️ Đã xử lý: 01:17:52 / 02:13:31
-   ⚡ Tốc độ:  78.2x  |  ⏳ Còn lại dự kiến: 42s
-   🕒 Thời gian thực thi: 59s
-   =================================================================
-   ```
-3. Sau khoảng 1 – 2 phút, quá trình xuất video hoàn tất 100%.
-
-### Bước 4: Tải kết quả về máy
-1. Nhìn sang cột bên phải tại mục **Output** (`/kaggle/working`).
-2. Bạn sẽ thấy 2 file:
-   * 🎬 `final_playlist_video.mp4`: Video hoàn chỉnh (2K QHD 60fps, dài 2 giờ 13 phút).
-   * 📝 `youtube_timestamps.txt`: Danh sách Chapters dán vào mô tả YouTube.
-3. Nhấp vào dấu ba chấm `...` bên cạnh tên từng file -> Chọn **Download**.
-
----
-
-## 💻 HƯỚNG DẪN CHẠY TRỰC TIẾP TRÊN MÁY TÍNH (OFFLINE)
-
-Nếu máy tính của bạn có cấu hình tốt và không muốn upload dữ liệu lên Kaggle, bạn có thể chạy trực tiếp:
-
-### 1. Cài đặt môi trường
-Đảm bảo máy tính đã cài đặt Python (3.8 trở lên) và FFmpeg:
 ```powershell
-pip install imageio-ffmpeg mutagen
+pip install -r requirements.txt
 ```
 
-### 2. Thực thi script
-Mở Terminal / PowerShell tại thư mục `D:\WORK_SPACE\TUNE_LOOP\` và chạy:
+### 3. Khởi chạy Web Studio
+
+```powershell
+python run_web.py
+```
+
+Hoặc chạy trực tiếp bằng Uvicorn:
+
+```powershell
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+Sau đó mở trình duyệt tại: **http://127.0.0.1:8000**
+
+### 4. Quy trình thao tác trên Web
+1. Vào mục **Thư viện Media** (`/media`) để kéo-thả upload nhạc vào `music/` và video loop vào `video/` (hoặc chép trực tiếp vào hai thư mục này).
+2. Quay lại **Studio Dashboard** (`/`):
+   - Chọn video loop nền và xem trước.
+   - Tick chọn các bài hát muốn ghép, chỉnh thứ tự bằng `↑ / ↓` nếu cần.
+   - Chọn chế độ video (**Stream Copy** hoặc **Re-encode H.264**), bitrate âm thanh (`320k`, `256k`, `192k`) và tên file đầu ra.
+   - Bấm **Bắt đầu Xuất Video** và theo dõi thanh tiến trình trực tiếp.
+3. Sau khi hoàn tất, tải video `.mp4` và file Chapters `.txt` ngay tại Dashboard hoặc trong mục **Video & Chapters** (`/outputs`).
+
+---
+
+## 🔌 Danh sách Route & API chính
+
+| Nhóm | Method & Endpoint | Mô tả |
+| :--- | :--- | :--- |
+| **Views** | `GET /` | Studio Dashboard chính |
+| **Views** | `GET /media` | Quản lý và tải lên tệp nhạc / video |
+| **Views** | `GET /outputs` | Danh sách video & YouTube Chapters đã xuất |
+| **Media API** | `GET /api/media/state` | Quét thư mục `music/`, `video/` và tính toán tổng quan |
+| **Media API** | `POST /api/media/chapters/preview` | Tính lại thời lượng, số vòng lặp và YouTube Chapters theo danh sách chọn |
+| **Media API** | `POST /api/media/upload/{media_kind}` | Upload nhiều file `audio` hoặc `video` |
+| **Media API** | `DELETE /api/media/{media_kind}` | Xóa tệp `audio` hoặc `video` theo `file_id` |
+| **Media API** | `GET /api/media/stream/{media_kind}` | Stream audio/video để nghe thử & xem trước |
+| **Render API** | `POST /api/render/start` | Khởi chạy FFmpeg render nền |
+| **Render API** | `POST /api/render/cancel` | Hủy tiến trình render đang chạy |
+| **Render API** | `GET /api/render/status` | Lấy trạng thái job render hiện tại |
+| **Render API** | `GET /api/render/events` | Stream Server-Sent Events (SSE) tiến trình render |
+| **Render API** | `GET /api/render/outputs` | Liệt kê các tệp đã xuất trong `outputs/` |
+| **Render API** | `GET /api/render/outputs/download` | Tải tệp kết quả |
+| **Render API** | `GET /api/render/outputs/stream` | Xem trực tiếp video MP4 đầu ra |
+| **Render API** | `GET /api/render/outputs/text` | Đọc nội dung tệp Chapters `.txt` |
+| **Render API** | `DELETE /api/render/outputs` | Xóa tệp đầu ra |
+
+---
+
+## 🖥️ Chạy nhanh bằng CLI (Không qua Web)
+
+Nếu muốn chạy trực tiếp từ dòng lệnh với toàn bộ file trong `music/` và file video đầu tiên trong `video/`:
+
 ```powershell
 python create_playlist_local.py
 ```
-Script sẽ tự động quét nhạc, lặp video và xuất file `final_playlist_video.mp4` ngay trong thư mục làm việc của bạn.
+
+Kết quả sẽ được xuất trực tiếp tại thư mục gốc gồm `final_playlist_video.mp4` và `youtube_timestamps.txt`.
 
 ---
 
-## 📊 THÔNG SỐ KỸ THUẬT VIDEO THÀNH PHẨM
+## ☁️ Chạy trên Kaggle Cloud
 
-| Thuộc tính | Chi tiết |
-| :--- | :--- |
-| **Độ phân giải** | **2560 x 1440 (2K QHD)** *(Gốc từ video nền)* |
-| **Tỉ lệ khung hình** | 16:9 |
-| **Tốc độ khung hình** | **60.0 FPS** *(Siêu mượt)* |
-| **Chuẩn nén Video** | H.264 / AVC (Stream Copy - Lossless 100%) |
-| **Bitrate Video** | ~22.7 Mbps |
-| **Chuẩn nén Audio** | AAC Stereo (Studio Quality) |
-| **Bitrate Audio** | 320 kbps - 44.1 kHz |
-| **Số lượng bài hát** | 40 bài |
-| **Tổng thời lượng** | **02:13:31** (8011.38 giây) |
-| **Số lần lặp video** | 612 vòng lặp (13.12s / vòng) |
-| **Dung lượng file** | ~22.7 GB (Chất lượng gốc tuyệt đối) |
+1. Nén hai thư mục `music/` và `video/` thành file `.zip` và tạo Dataset trên [Kaggle Datasets](https://www.kaggle.com/datasets).
+2. Import notebook [kaggle-video-playlist-generator.ipynb](file:///d:/WORK_SPACE/MAKE_PLAYLIST/kaggle-video-playlist-generator.ipynb) vào Kaggle Code.
+3. Gắn Dataset ở mục **+ Add Data**, cập nhật `MUSIC_DIR` và `VIDEO_PATH` (hoặc để trống `''` để tự dò tìm), sau đó chọn **Run All**.
+4. Tải `final_playlist_video.mp4` và `youtube_timestamps.txt` trong mục Output (`/kaggle/working`).
 
 ---
 
-## ❓ CÂU HỎI THƯỜNG GẶP (FAQ)
+## ❓ Câu hỏi thường gặp (FAQ)
 
-### 1. Làm sao để dán Timestamps vào YouTube để hiện vạch chia bài hát?
-Mở file `youtube_timestamps.txt`, copy toàn bộ nội dung và dán vào phần **Mô tả (Description)** của video khi đăng lên YouTube. Vì danh sách đã được định dạng chuẩn bắt đầu từ `0:00:00`, YouTube sẽ tự động kích hoạt tính năng **Video Chapters** ngay lập tức.
-
-### 2. File video 22 GB có tải trực tiếp từ Kaggle được không?
-Được. Khi phiên làm việc (Interactive Session) trên Kaggle đang bật, bạn chỉ cần nhấn dấu `...` ở mục Output để tải về. Nếu kết nối mạng gia đình không ổn định và dễ bị ngắt quãng, bạn có thể chuyển `VIDEO_MODE = 'reencode'` ở Bước 2 để nén video về khoảng 4 – 5 GB mà vẫn giữ độ nét 2K.
+- **Làm sao để YouTube tự động chia phân đoạn bài hát (Chapters)?**
+  Copy toàn bộ nội dung trong phần **YouTube Chapters Preview** (hoặc file `youtube_timestamps.txt`) và dán vào phần **Mô tả (Description)** của video trên YouTube. Danh sách luôn bắt đầu từ `0:00:00` (hoặc `00:00` nếu dưới 1 giờ) đúng chuẩn thuật toán YouTube.
+- **Nên chọn `Stream Copy` hay `Re-encode H.264`?**
+  Hãy chọn **Stream Copy** nếu video loop gốc đã có chuẩn H.264/MP4 ổn định và bạn muốn giữ nguyên độ nét gốc 100% với tốc độ xuất nhanh nhất. Chọn **Re-encode H.264** khi muốn nén nhỏ dung lượng file đầu ra.

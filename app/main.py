@@ -1,4 +1,4 @@
-"""FastAPI MVC Application Entrypoint for TUNE_LOOP Studio."""
+"""FastAPI MVC Application Entrypoint for Make Playlist."""
 
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
@@ -21,7 +21,7 @@ def create_app() -> FastAPI:
     """Construct and configure the FastAPI MVC application."""
     ensure_directories()
     application = FastAPI(
-        title="TUNE_LOOP Studio",
+        title="Make Playlist",
         description="Giao diện web MVC (FastAPI + TailwindCSS) tạo Video Playlist Loop chuẩn YouTube.",
         version="1.0.0",
         lifespan=lifespan,
